@@ -46,10 +46,11 @@ from minihnsw import HNSWIndex
 
 X = np.random.rand(100_000, 64).astype("float32")
 index = HNSWIndex(dim=64, metric="cosine", M=16, ef_construction=200)
-index.add_items(X)                       # parallel, lock-free batched insert
+index.add_items(X)  # parallel, lock-free batched insert
 labels, dists = index.knn_query(X[:5], k=10, ef=64)
 labels, dists = index.knn_query(X[:5], k=10, filter=np.arange(1000))  # only these labels
-index.save("index.npz"); index = HNSWIndex.load("index.npz")
+index.save("index.npz")
+index = HNSWIndex.load("index.npz")
 ```
 
 ## How it works (short)
