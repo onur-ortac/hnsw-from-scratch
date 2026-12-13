@@ -208,6 +208,288 @@
     "graph_bytes": 28000000,
     "vector_bytes": 25600000
    }
+  },
+  "neither": {
+   "params": {
+    "heuristic": false,
+    "level_mult": 0.0
+   },
+   "build_s": 11.021730422000019,
+   "points": [
+    {
+     "ef": 10,
+     "recall": 0.51815,
+     "dist_evals": 405.349
+    },
+    {
+     "ef": 16,
+     "recall": 0.6256,
+     "dist_evals": 471.5015
+    },
+    {
+     "ef": 24,
+     "recall": 0.7434,
+     "dist_evals": 545.399
+    },
+    {
+     "ef": 32,
+     "recall": 0.7894,
+     "dist_evals": 585.8195
+    },
+    {
+     "ef": 48,
+     "recall": 0.8359,
+     "dist_evals": 644.0945
+    },
+    {
+     "ef": 64,
+     "recall": 0.8616,
+     "dist_evals": 692.1835
+    },
+    {
+     "ef": 96,
+     "recall": 0.88615,
+     "dist_evals": 767.761
+    },
+    {
+     "ef": 128,
+     "recall": 0.90855,
+     "dist_evals": 831.169
+    },
+    {
+     "ef": 256,
+     "recall": 0.93385,
+     "dist_evals": 1019.9865
+    }
+   ],
+   "stats": {
+    "n": 200000,
+    "dim": 32,
+    "metric": "l2",
+    "M": 16,
+    "ef_construction": 200,
+    "max_level": 0,
+    "nodes_per_level": [
+     200000
+    ],
+    "mean_degree_l0": 25.46948,
+    "graph_bytes": 28000000,
+    "vector_bytes": 25600000
+   }
+  },
+  "M=8": {
+   "params": {
+    "M": 8
+   },
+   "build_s": 6.65260210400038,
+   "points": [
+    {
+     "ef": 10,
+     "recall": 0.99,
+     "dist_evals": 126.42
+    },
+    {
+     "ef": 16,
+     "recall": 0.9975,
+     "dist_evals": 147.848
+    },
+    {
+     "ef": 24,
+     "recall": 0.99895,
+     "dist_evals": 173.503
+    },
+    {
+     "ef": 32,
+     "recall": 0.999,
+     "dist_evals": 196.8445
+    },
+    {
+     "ef": 48,
+     "recall": 0.999,
+     "dist_evals": 238.591
+    },
+    {
+     "ef": 64,
+     "recall": 0.999,
+     "dist_evals": 276.442
+    },
+    {
+     "ef": 96,
+     "recall": 0.999,
+     "dist_evals": 343.9325
+    },
+    {
+     "ef": 128,
+     "recall": 0.999,
+     "dist_evals": 403.664
+    },
+    {
+     "ef": 256,
+     "recall": 0.999,
+     "dist_evals": 603.9395
+    }
+   ],
+   "stats": {
+    "n": 200000,
+    "dim": 32,
+    "metric": "l2",
+    "M": 8,
+    "ef_construction": 200,
+    "max_level": 6,
+    "nodes_per_level": [
+     200000,
+     24688,
+     3146,
+     399,
+     58,
+     9,
+     1
+    ],
+    "mean_degree_l0": 8.73842,
+    "graph_bytes": 16218836,
+    "vector_bytes": 25600000
+   }
+  },
+  "M=32": {
+   "params": {
+    "M": 32
+   },
+   "build_s": 6.275475923999693,
+   "points": [
+    {
+     "ef": 10,
+     "recall": 0.99385,
+     "dist_evals": 149.8945
+    },
+    {
+     "ef": 16,
+     "recall": 0.9983,
+     "dist_evals": 174.4295
+    },
+    {
+     "ef": 24,
+     "recall": 0.999,
+     "dist_evals": 203.6565
+    },
+    {
+     "ef": 32,
+     "recall": 0.999,
+     "dist_evals": 230.582
+    },
+    {
+     "ef": 48,
+     "recall": 0.999,
+     "dist_evals": 278.8695
+    },
+    {
+     "ef": 64,
+     "recall": 0.999,
+     "dist_evals": 322.0445
+    },
+    {
+     "ef": 96,
+     "recall": 0.999,
+     "dist_evals": 399.6535
+    },
+    {
+     "ef": 128,
+     "recall": 0.999,
+     "dist_evals": 468.4485
+    },
+    {
+     "ef": 256,
+     "recall": 0.999,
+     "dist_evals": 699.0
+    }
+   ],
+   "stats": {
+    "n": 200000,
+    "dim": 32,
+    "metric": "l2",
+    "M": 32,
+    "ef_construction": 200,
+    "max_level": 3,
+    "nodes_per_level": [
+     200000,
+     6172,
+     194,
+     9
+    ],
+    "mean_degree_l0": 10.490575,
+    "graph_bytes": 54441500,
+    "vector_bytes": 25600000
+   }
+  },
+  "efC=50": {
+   "params": {
+    "ef_construction": 50
+   },
+   "build_s": 2.0174994280000647,
+   "points": [
+    {
+     "ef": 10,
+     "recall": 0.9924,
+     "dist_evals": 144.627
+    },
+    {
+     "ef": 16,
+     "recall": 0.99825,
+     "dist_evals": 167.758
+    },
+    {
+     "ef": 24,
+     "recall": 0.99895,
+     "dist_evals": 195.4945
+    },
+    {
+     "ef": 32,
+     "recall": 0.999,
+     "dist_evals": 221.0875
+    },
+    {
+     "ef": 48,
+     "recall": 0.999,
+     "dist_evals": 266.822
+    },
+    {
+     "ef": 64,
+     "recall": 0.999,
+     "dist_evals": 307.8795
+    },
+    {
+     "ef": 96,
+     "recall": 0.999,
+     "dist_evals": 382.1775
+    },
+    {
+     "ef": 128,
+     "recall": 0.999,
+     "dist_evals": 447.8375
+    },
+    {
+     "ef": 256,
+     "recall": 0.999,
+     "dist_evals": 670.3845
+    }
+   ],
+   "stats": {
+    "n": 200000,
+    "dim": 32,
+    "metric": "l2",
+    "M": 16,
+    "ef_construction": 50,
+    "max_level": 4,
+    "nodes_per_level": [
+     200000,
+     12316,
+     794,
+     58,
+     3
+    ],
+    "mean_degree_l0": 9.830015,
+    "graph_bytes": 28895628,
+    "vector_bytes": 25600000
+   }
   }
  }
 }

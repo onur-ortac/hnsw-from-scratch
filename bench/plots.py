@@ -64,11 +64,46 @@ def recall_qps(res, out):
     print("wrote", out)
 
 
+ABL_COLORS = {
+    "HNSW (heuristic, hierarchy)": "#257de0",
+    "no hierarchy (flat NSW)": "#f47230",
+    "no heuristic (M closest)": "#00b894",
+    "neither": "#6b6b6b",
+}
+
+
+def ablation(paths, out):
+    """recall vs distance evaluations per query, one panel per dataset."""
+    res = [json.loads(Path(p).read_text()) for p in paths]
+    fig, axes = plt.subplots(1, len(res), figsize=(5.2 * len(res), 4.2), dpi=150, squeeze=False)
+    for ax, r in zip(axes[0], res, strict=True):
+        style(ax)
+        for name, col in ABL_COLORS.items():
+            v = r["variants"].get(name)
+            if not v:
+                continue
+            pts = v["points"]
+            ax.plot([p["dist_evals"] for p in pts], [p["recall"] for p in pts], "-o", color=col, lw=2, ms=4.5,
+                    mec="white", mew=1, label=name)  # fmt: skip
+        ax.set_xscale("log")
+        ax.set_xlabel("distance computations per query (log)", color=TEXT)
+        ax.set_ylabel("10-recall@10", color=TEXT)
+        ax.set_title(f"{r['dataset']} ({r['n']:,} vectors)", color=TEXT, fontsize=10.5, loc="left")
+    axes[0][0].legend(frameon=False, fontsize=8.5, loc="lower right", labelcolor=TEXT)
+    fig.tight_layout()
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("results", nargs="+")
+    ap.add_argument("results", nargs="*")
     ap.add_argument("--outdir", default="docs")
+    ap.add_argument("--ablation", nargs="*", default=[])
     a = ap.parse_args()
+    if a.ablation:
+        ablation(a.ablation, Path(a.outdir) / "ablation.png")
     for r in a.results:
         res = json.loads(Path(r).read_text())
         recall_qps(res, Path(a.outdir) / f"recall_qps_{Path(r).stem}.png")

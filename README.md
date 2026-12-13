@@ -86,7 +86,29 @@ index.save("index.npz"); index = HNSWIndex.load("index.npz")
   connected) but never returns them. When the filter keeps < 2% of the points, the
   subset is scanned exactly instead (see "What failed").
 
-<!-- ABLATION -->
+## Which parts matter? Ablations
+
+Each variant changes one thing; cost is measured as **distance computations per
+query** (hardware-independent: no timing noise). Exact search on 200k points costs
+200,000.
+
+![ablation](docs/ablation.png)
+
+* **Clustered data (200 tight clusters in a 4-d latent space, embedded in 32-d).**
+  Without the neighbour heuristic, recall plateaus at 0.95 however large `ef` gets:
+  "take the M closest" spends every edge inside the node's own cluster, so some
+  clusters end up unreachable. With the heuristic, layer-0 nodes even end up with
+  fewer edges (10 vs 25 on average) and recall is 0.99 at `ef`=10. Removing the
+  hierarchy keeps recall but doubles the cost at low `ef` (299 vs 149 distance
+  computations): the upper layers are the shortcut to the right cluster.
+* **SIFT 200k (128-d).** The heuristic still helps (at 1,100 computations: 0.981 vs
+  0.958 recall). The hierarchy barely matters here: flat NSW is within ~5% of HNSW.
+  This matches later research ("hubs" in high-dimensional data already act as
+  highways), and it was the most surprising result of the project for me.
+* At 0.967 recall HNSW computes 899 distances per query instead of 200,000: **222×
+  fewer**. M=32 buys recall at a fixed `ef` but costs more per query; efC=50 builds
+  2.2× faster with a visibly worse graph.
+
 
 ## Does it help a real RAG system? Greenwashing Radar, 51 real reports
 
