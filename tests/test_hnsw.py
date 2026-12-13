@@ -269,3 +269,23 @@ def test_parallel_build_independent_of_thread_count(data):
         graphs.append(h.links0.copy())
     numba.set_num_threads(numba.config.NUMBA_NUM_THREADS)
     np.testing.assert_array_equal(graphs[0], graphs[1])
+
+
+def test_mark_deleted(tmp_path, data):
+    X, Q = data
+    h = HNSWIndex(X.shape[1], M=12, ef_construction=100)
+    h.add_items(X)
+    before, _ = h.knn_query(Q, 10, ef=100)
+    gone = np.unique(before[:, :3])
+    assert h.mark_deleted(gone) == len(gone)
+    after, _ = h.knn_query(Q, 10, ef=100)
+    assert not np.isin(after, gone).any()
+    keep = np.setdiff1d(np.arange(len(X)), gone)
+    gt, _ = exact(X[keep], Q, 10, "l2")
+    assert recall_at_k(after, keep[gt]) > 0.97
+    # survives adds and save/load
+    h.add_items(X[:10] + 0.001)
+    assert not np.isin(h.knn_query(Q, 10)[0], gone).any()
+    h.save(tmp_path / "d.npz")
+    g = HNSWIndex.load(tmp_path / "d.npz")
+    assert not np.isin(g.knn_query(Q, 10)[0], gone).any()

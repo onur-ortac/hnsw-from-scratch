@@ -72,6 +72,13 @@ class DenseStore:
             (all(m.get(k) == v for k, v in where.items()) for m in self.metadata), bool, len(self.metadata)
         )
 
+    def delete(self, where) -> int:
+        """Tombstone every chunk matching ``where`` (e.g. ``{"doc": "akcansa-2023-tr"}``
+        before re-indexing a corrected report). Returns how many were deleted."""
+        if self.index is None:
+            return 0
+        return self.index.mark_deleted(np.flatnonzero(self._mask(where)))
+
     def search(self, query: str, k: int = 5, where=None, ef: int | None = None) -> list[Hit]:
         return self.search_many([query], k, where, ef)[0]
 

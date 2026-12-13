@@ -86,6 +86,7 @@ class HNSWIndex:
         self.cntU = np.empty(0, np.int32)
         self.state = np.array([-1, -1], np.int64)  # entry point, max level
         self._label_to_id: dict[int, int] | None = None
+        self.deleted: np.ndarray | None = None  # tombstones, see mark_deleted
 
     # ------------------------------------------------------------------ helpers
     def __len__(self) -> int:
@@ -239,8 +240,14 @@ class HNSWIndex:
         if k < 1:
             raise ValueError("k must be >= 1")
         allowed = np.empty(0, np.uint8)
+        mask = None
         if filter is not None:
             mask = self._filter_mask(filter)
+        if self.deleted is not None and self.deleted.any():
+            alive = np.ones(self.n, bool)
+            alive[: self.deleted.shape[0]] = ~self.deleted[: self.n]
+            mask = alive if mask is None else (mask & alive)
+        if mask is not None:
             if mask.sum() < brute_force_below * max(self.n, 1):
                 return self._brute_subset(Q, k, np.flatnonzero(mask))
             allowed = mask.astype(np.uint8)
@@ -262,6 +269,19 @@ class HNSWIndex:
         )  # fmt: skip
         self.last_query_distance_evals = nd
         return self._to_labels(ids), d
+
+    def mark_deleted(self, labels) -> int:
+        """Tombstone the given labels: they stay in the graph (so it stays connected)
+        but are never returned. Returns how many were found. Re-adding an updated
+        document = mark_deleted(old labels) + add_items(new vectors)."""
+        if self.deleted is None or self.deleted.shape[0] < self.n:
+            d = np.zeros(self.n, bool)
+            if self.deleted is not None:
+                d[: self.deleted.shape[0]] = self.deleted
+            self.deleted = d
+        m = self._filter_mask(np.asarray(labels).ravel())
+        self.deleted |= m
+        return int(m.sum())
 
     def _filter_mask(self, filter) -> np.ndarray:
         f = np.asarray(filter)
@@ -341,6 +361,7 @@ class HNSWIndex:
             path, meta=json.dumps(meta), X=self.X[: self.n], labels=self.labels[: self.n],
             levels=self.levels, links0=self.links0, cnt0=self.cnt0, upper_off=self.upper_off,
             linksU=self.linksU, cntU=self.cntU, state=self.state, rng=json.dumps(self._rng.bit_generator.state),
+            deleted=self.deleted if self.deleted is not None else np.zeros(0, bool),
         )  # fmt: skip
 
     @classmethod
@@ -354,6 +375,8 @@ class HNSWIndex:
         for name in ("X", "labels", "levels", "links0", "cnt0", "upper_off", "linksU", "cntU", "state"):
             setattr(idx, name, np.ascontiguousarray(z[name]))
         idx.n = meta["n"]
+        if "deleted" in z.files and z["deleted"].size:
+            idx.deleted = z["deleted"].copy()
         idx._rng.bit_generator.state = json.loads(str(z["rng"]))
         return idx
 

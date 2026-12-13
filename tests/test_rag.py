@@ -29,3 +29,12 @@ def test_rrf():
     fused = rrf([[1, 2, 3], [3, 1, 4]])
     assert [d for d, _ in fused][:2] == [1, 3]
     assert {d for d, _ in fused} == {1, 2, 3, 4}
+
+
+def test_store_delete():
+    texts = [f"doc {d} chunk {i} scope 1 emissions" for d in "ab" for i in range(40)]
+    s = DenseStore(HashingEmbedder(128), M=8, ef_construction=32)
+    s.add(texts, [{"doc": d} for d in "ab" for _ in range(40)])
+    assert s.delete({"doc": "a"}) == 40
+    hits = s.search("scope 1 emissions", k=10)
+    assert hits and all(h.metadata["doc"] == "b" for h in hits)
