@@ -65,7 +65,7 @@ I wanted to understand the data structure under the retrieval step of my own RAG
 project, [Greenwashing Radar](https://github.com/onur-ortac/greenwashing-radar), well
 enough to write it, test it against an exact answer, and measure it honestly. The
 package ends with the piece that project needs: a dense store with per-document
-filtering (`minihnsw.rag`), evaluated on Radar's 54 real sustainability reports below.
+filtering (`minihnsw.rag`), evaluated on 51 of Radar's real, hand-labelled sustainability reports below.
 
 ## What is in here
 
@@ -73,7 +73,7 @@ filtering (`minihnsw.rag`), evaluated on Radar's 54 real sustainability reports 
 |---|---|
 | `src/minihnsw/reference.py` | The algorithm as readable pure Python, one function per algorithm in the paper. Start here. |
 | `src/minihnsw/_kernels.py` | The same functions on flat arrays, compiled with Numba: hand-written heaps, visited-tag arrays, packed upper layers, lock-free parallel build and query. |
-| `src/minihnsw/index.py` | `HNSWIndex` / `BruteForceIndex` API: labels, filters, save/load, stats. |
+| `src/minihnsw/index.py` | `HNSWIndex` / `BruteForceIndex` API: labels, filters, deletions, int8 storage + re-ranking, save/load, stats. |
 | `src/minihnsw/rag.py` | `DenseStore` (texts + metadata + filtered search), RRF fusion, embedders. |
 | `bench/` | ann-benchmarks runner, ablations, the Radar retrieval study, plots. |
 | `docs/NASIL_CALISIR.md` | Walkthrough of every function (Turkish). |
@@ -91,8 +91,10 @@ index = HNSWIndex(dim=64, metric="cosine", M=16, ef_construction=200)
 index.add_items(X)  # parallel, lock-free batched insert
 labels, dists = index.knn_query(X[:5], k=10, ef=64)
 labels, dists = index.knn_query(X[:5], k=10, filter=np.arange(1000))  # only these labels
+index.mark_deleted([3, 4])  # tombstones: kept in the graph, never returned
 index.save("index.npz")
 index = HNSWIndex.load("index.npz")
+small = HNSWIndex(dim=64, quantize="int8")  # 4x less vector memory, see below
 ```
 
 ## How it works (short)
@@ -186,7 +188,7 @@ evaluation set has every KPI hand-labelled with the PDF page it is printed on, s
 retrieval can be scored exactly: for each (report, KPI type) pair, does a top-k
 chunk come from a page where the gold value is printed?
 
-* 51 reports with KPI labels (38 dev + 13 holdout), 18,316 chunks (Radar's own PDF
+* 51 reports with KPI labels (40 dev + 11 holdout), 18,316 chunks (Radar's own PDF
   parser and chunker), 277 (report, KPI type) queries. Query texts were written once,
   bilingually, before looking at results (`bench/radar_retrieval.py`).
 * **lexical** = Radar's current retriever, unchanged (BM25 + char n-gram TF-IDF, RRF).
@@ -201,7 +203,7 @@ chunk come from a page where the gold value is printed?
 | dense (e5-small + minihnsw) | **0.42** | **0.65** | **0.81** | 0.89 | **0.57** |
 | hybrid (RRF) | 0.38 | 0.61 | 0.79 | **0.91** | 0.54 |
 
-Holdout only (13 reports never used while building Radar, 58 queries): hit@5
+Holdout only (11 reports from companies not in the dev set, 58 queries): hit@5
 lexical 0.66, dense 0.69, hybrid **0.76**.
 
 What this says, honestly:
