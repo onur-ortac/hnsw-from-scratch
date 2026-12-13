@@ -71,7 +71,9 @@ def gold_pairs(data: Path):
                 by_metric.setdefault(k["metric"], set()).add(int(k["page"]))
             pdf = data / ("reports" if split == "dev" else "reports_holdout") / f"{g['id']}.pdf"
             for m, pages in by_metric.items():
-                pairs.append({"doc": g["id"], "split": split, "metric": m, "pages": sorted(pages), "pdf": str(pdf)})
+                pairs.append(
+                    {"doc": g["id"], "split": split, "metric": m, "pages": sorted(pages), "pdf": str(pdf)}
+                )
     return pairs
 
 
@@ -122,7 +124,10 @@ def main():
             t = time.perf_counter()
             d = load_pdf(pdf)
             parsed[doc_id] = [{"page": c.page, "text": c.text} for c in chunk_document(d)]
-            print(f"  [{i + 1}/{len(docs)}] {doc_id}: {len(d.pages)} pages, {len(parsed[doc_id])} chunks, {time.perf_counter() - t:.1f}s", flush=True)
+            print(
+                f"  [{i + 1}/{len(docs)}] {doc_id}: {len(d.pages)} pages, {len(parsed[doc_id])} chunks, {time.perf_counter() - t:.1f}s",
+                flush=True,
+            )
         cache.write_text(json.dumps(parsed))
 
     from greenradar.rag import Chunk
@@ -145,7 +150,9 @@ def main():
     for p in pairs:
         s, e = doc_range[p["doc"]]
         if p["doc"] not in retr_cache:
-            retr_cache[p["doc"]] = HybridRetriever([Chunk(i, c["page"], c["text"]) for i, c in enumerate(parsed[p["doc"]])])
+            retr_cache[p["doc"]] = HybridRetriever(
+                [Chunk(i, c["page"], c["text"]) for i, c in enumerate(parsed[p["doc"]])]
+            )
         hits = retr_cache[p["doc"]].search(QUERIES[p["metric"]], k=10)
         lex_rank.append([s + c.id for c, _ in hits])
     t_lex = time.perf_counter() - t
@@ -156,7 +163,9 @@ def main():
     V = emb.with_prefix("passage: ")(texts)
     t_embed = time.perf_counter() - t
     print(f"embedded {len(texts):,} chunks in {t_embed:.0f}s", flush=True)
-    store = DenseStore(emb.with_prefix("passage: "), emb.with_prefix("query: "), M=16, ef_construction=200, ef=64)
+    store = DenseStore(
+        emb.with_prefix("passage: "), emb.with_prefix("query: "), M=16, ef_construction=200, ef=64
+    )
     t = time.perf_counter()
     store.add(texts, meta, vectors=V)
     t_build = time.perf_counter() - t
@@ -177,7 +186,8 @@ def main():
         bf.add_items(V[s:e], labels=np.arange(s, e))
         exact_rank.append([int(x) for x in bf.knn_query(qv[i], 10)[0][0] if x >= 0])
     index_recall = recall_at_k(
-        np.array([r + [-1] * (10 - len(r)) for r in dense_rank]), np.array([r + [-2] * (10 - len(r)) for r in exact_rank])
+        np.array([r + [-1] * (10 - len(r)) for r in dense_rank]),
+        np.array([r + [-2] * (10 - len(r)) for r in exact_rank]),
     )
 
     hyb_rank = [[d for d, _ in rrf([lx, dn])][:10] for lx, dn in zip(lex_rank, dense_rank, strict=True)]

@@ -1,6 +1,6 @@
 """Make the README figures from results/*.json.
 
-    python bench/plots.py results/sift1m.json results/glove1m.json --outdir docs
+python bench/plots.py results/sift1m.json results/glove1m.json --outdir docs
 """
 
 from __future__ import annotations
@@ -55,7 +55,9 @@ def recall_qps(res, out):
     ax.set_title(f"{res['dataset']}: {res['n']:,} vectors, dim {res['dim']}, M={res['M']}, efC={res['ef_construction']}",
                  color=TEXT, fontsize=10.5, loc="left")  # fmt: skip
     ax.legend(frameon=False, fontsize=9, loc="lower left", labelcolor=TEXT)
-    ax.set_xlim(left=max(0.6, min(p["recall"] for r in res["runs"].values() for p in r["points"] if p["ef"]) - 0.02))
+    ax.set_xlim(
+        left=max(0.6, min(p["recall"] for r in res["runs"].values() for p in r["points"] if p["ef"]) - 0.02)
+    )
     fig.tight_layout()
     fig.savefig(out)
     plt.close(fig)

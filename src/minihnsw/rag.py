@@ -75,7 +75,9 @@ class DenseStore:
     def search(self, query: str, k: int = 5, where=None, ef: int | None = None) -> list[Hit]:
         return self.search_many([query], k, where, ef)[0]
 
-    def search_many(self, queries: Sequence[str], k: int = 5, where=None, ef: int | None = None) -> list[list[Hit]]:
+    def search_many(
+        self, queries: Sequence[str], k: int = 5, where=None, ef: int | None = None
+    ) -> list[list[Hit]]:
         if self.index is None:
             return [[] for _ in queries]
         Q = np.asarray(self.embed_queries(list(queries)), np.float32)
@@ -83,12 +85,18 @@ class DenseStore:
         out = []
         for row_i, row_d in zip(ids, d, strict=True):
             out.append(
-                [Hit(int(i), float(1.0 - dd), self.texts[i], self.metadata[i]) for i, dd in zip(row_i, row_d, strict=True) if i >= 0]
+                [
+                    Hit(int(i), float(1.0 - dd), self.texts[i], self.metadata[i])
+                    for i, dd in zip(row_i, row_d, strict=True)
+                    if i >= 0
+                ]
             )
         return out
 
 
-def rrf(rankings: Iterable[Sequence[int]], k: int = 60, weights: Sequence[float] | None = None) -> list[tuple[int, float]]:
+def rrf(
+    rankings: Iterable[Sequence[int]], k: int = 60, weights: Sequence[float] | None = None
+) -> list[tuple[int, float]]:
     """Reciprocal Rank Fusion: score(d) = sum_r w_r / (k + rank_r(d)). Rank-based, so it
     needs no score calibration between a BM25 and a cosine retriever."""
     scores: dict[int, float] = {}
@@ -138,7 +146,13 @@ class SentenceTransformerEmbedder:
     """Wraps a sentence-transformers model. For the E5 family pass the
     ``"query: "`` / ``"passage: "`` prefixes the model was trained with."""
 
-    def __init__(self, model: str = "intfloat/multilingual-e5-small", prefix: str = "", batch_size: int = 64, device: str = "cpu"):
+    def __init__(
+        self,
+        model: str = "intfloat/multilingual-e5-small",
+        prefix: str = "",
+        batch_size: int = 64,
+        device: str = "cpu",
+    ):
         from sentence_transformers import SentenceTransformer
 
         self.model = SentenceTransformer(model, device=device)
@@ -147,7 +161,10 @@ class SentenceTransformerEmbedder:
 
     def __call__(self, texts: Sequence[str]) -> np.ndarray:
         return self.model.encode(
-            [self.prefix + t for t in texts], batch_size=self.batch_size, normalize_embeddings=True, convert_to_numpy=True
+            [self.prefix + t for t in texts],
+            batch_size=self.batch_size,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
         ).astype(np.float32)
 
     def with_prefix(self, prefix: str) -> SentenceTransformerEmbedder:

@@ -360,45 +360,52 @@ def brute_force_l2(X, Q, k):
 
 # --------------------------------------------------------------------- parallel build
 @njit(fastmath=True, cache=True)
-def connect_node(
-    node,
-    X,
-    levels,
-    G,
-    entry,
-    maxl,
-    M,
-    efc,
-    metric,
-    heuristic,
-    keep_pruned,
-    vis,
-    tags,
-    t,
-    cd,
-    ci,
-    rd,
-    ri,
-    wd,
-    wi,
-    ep,
-    sel,
-):
-    """Search the graph for ``node`` and write its own neighbour lists (no back-links)."""
+def connect_node(node, b, X, levels, G, entry, maxl, M, efc, metric, heuristic, keep_pruned, vis, tags, t,
+                 cd, ci, rd, ri, wd, wi, ep, sel, nodes, intra_i, intra_d, md, mi):  # fmt: skip
+    """Search the graph for ``node`` and write its own neighbour lists (no back-links).
+
+    ``intra_i/intra_d[b]`` are the node's exact nearest neighbours *inside its own
+    batch* (empty when the batch has one node). They are merged into the candidate list
+    before neighbour selection, so batch members can link to each other even though
+    the graph search cannot see them yet.
+    """
     no_filter = np.empty(0, np.uint8)
     q = X[node]
     lvl = levels[node]
     stats = np.zeros(1, np.int64)
     ep[0] = greedy_descent(X, q, entry, maxl, lvl, metric, G, stats)
     n_ep = 1
+    kk = intra_i.shape[1]
     for lc in range(min(lvl, maxl), -1, -1):
         tag = next_tag(vis, tags, t)
         nr = search_layer(X, q, ep, n_ep, efc, lc, metric, G, vis, tag, cd, ci, rd, ri, no_filter, stats)
         sorted_results(rd, ri, nr, wd, wi)
-        if heuristic:
-            ns = select_heuristic(X, wd, wi, nr, M, metric, sel, keep_pruned)
+        # merge graph candidates with in-batch candidates that live on this level
+        nm = 0
+        for j in range(nr):
+            md[nm] = wd[j]
+            mi[nm] = wi[j]
+            nm += 1
+        for j in range(kk):
+            o = intra_i[b, j]
+            if o < 0:
+                break
+            other = nodes[o]
+            if levels[other] >= lc:
+                md[nm] = intra_d[b, j]
+                mi[nm] = other
+                nm += 1
+        if nm > nr:
+            order = np.argsort(md[:nm], kind="mergesort")
+            sd = md[:nm][order]
+            si = mi[:nm][order]
         else:
-            ns = select_simple(wd, wi, nr, M, sel)
+            sd = md[:nm]
+            si = mi[:nm]
+        if heuristic:
+            ns = select_heuristic(X, sd, si, nm, M, metric, sel, keep_pruned)
+        else:
+            ns = select_simple(sd, si, nm, M, sel)
         lk, _ = get_links(G, node, lc)
         for s in range(ns):
             lk[s] = sel[s]
@@ -408,33 +415,37 @@ def connect_node(
         n_ep = nr
 
 
+@njit(parallel=True, fastmath=True, cache=True)
+def batch_knn(nodes, X, metric, kk):
+    """Exact kk nearest neighbours of every batch node among the other batch nodes
+    (indices into ``nodes``; -1 padded)."""
+    nb = nodes.shape[0]
+    kk = min(kk, nb - 1)
+    out_i = np.full((nb, max(kk, 0)), -1, np.int64)
+    out_d = np.full((nb, max(kk, 0)), np.inf, np.float32)
+    if kk <= 0:
+        return out_i, out_d
+    for a in prange(nb):
+        d = np.empty(nb, np.float32)
+        for c in range(nb):
+            d[c] = dist_vec(X, nodes[c], X[nodes[a]], metric)
+        d[a] = np.inf
+        idx = np.argpartition(d, kk - 1)[:kk]
+        o = np.argsort(d[idx])
+        for j in range(kk):
+            out_i[a, j] = idx[o[j]]
+            out_d[a, j] = d[idx[o[j]]]
+    return out_i, out_d
+
+
 @njit(parallel=True, cache=True)
-def batch_connect(
-    nodes,
-    X,
-    levels,
-    links0,
-    cnt0,
-    upper_off,
-    linksU,
-    cntU,
-    entry,
-    maxl,
-    M,
-    efc,
-    metric,
-    heuristic,
-    keep_pruned,
-    visited,
-    tags,
-    cap,
-):
+def batch_connect(nodes, X, levels, links0, cnt0, upper_off, linksU, cntU, entry, maxl, M, efc, metric,
+                  heuristic, keep_pruned, visited, tags, cap, intra_i, intra_d):  # fmt: skip
     """Phase 1 of a batched insert, in parallel: every node in ``nodes`` searches the
     *current* graph and picks its own neighbours. Nothing points at the new nodes yet,
     so no search can reach them, and each thread only writes its own node's rows: no
-    locks are needed. The price is that nodes in the same batch never see each other
-    (they only meet later through back-links), which is why batches stay small
-    relative to the index.
+    locks are needed. Batch members cannot find each other through the graph, so their
+    exact in-batch neighbours (``batch_knn``) are added to the candidates.
 
     The per-node work lives in a separate non-parallel function on purpose: written
     inline in the prange body, Numba's parfor pass silently dropped the writes into the
@@ -444,6 +455,7 @@ def batch_connect(
     nb = nodes.shape[0]
     nt = visited.shape[0]
     chunk = (nb + nt - 1) // nt
+    kk = intra_i.shape[1]
     for t in prange(nt):
         cd = np.empty(cap, np.float32)
         ci = np.empty(cap, np.int32)
@@ -453,31 +465,11 @@ def batch_connect(
         wi = np.empty(efc + 1, np.int32)
         ep = np.empty(efc + 1, np.int32)
         sel = np.empty(M + 1, np.int32)
+        md = np.empty(efc + kk + 1, np.float32)
+        mi = np.empty(efc + kk + 1, np.int32)
         for b in range(t * chunk, min(nb, (t + 1) * chunk)):
-            connect_node(
-                nodes[b],
-                X,
-                levels,
-                G,
-                entry,
-                maxl,
-                M,
-                efc,
-                metric,
-                heuristic,
-                keep_pruned,
-                visited[t],
-                tags,
-                t,
-                cd,
-                ci,
-                rd,
-                ri,
-                wd,
-                wi,
-                ep,
-                sel,
-            )
+            connect_node(nodes[b], b, X, levels, G, entry, maxl, M, efc, metric, heuristic, keep_pruned,
+                         visited[t], tags, t, cd, ci, rd, ri, wd, wi, ep, sel, nodes, intra_i, intra_d, md, mi)  # fmt: skip
 
 
 @njit(parallel=True, cache=True)
@@ -534,12 +526,24 @@ def batch_backlink(
 @njit(fastmath=True, cache=True)
 def backlink_group(k, srcs, N, X, G, M, M0, metric, heuristic, keep_pruned):
     """Append ``srcs`` to the list of target node e on level lc (encoded in k); if the
-    list overflows, re-select it with the heuristic over old + new neighbours."""
+    list overflows, re-select it with the heuristic over old + new neighbours. Sources
+    already in the list (two batch members that picked each other) are skipped."""
     lc = k // N
     e = np.int32(k - lc * N)
     mmax = M0 if lc == 0 else M
     lk_e, cnt_e = get_links(G, e, lc)
-    m = srcs.shape[0]
+    new = np.empty(srcs.shape[0], np.int32)
+    m = 0
+    for j in range(srcs.shape[0]):
+        dup = False
+        for r in range(cnt_e):
+            if lk_e[r] == srcs[j]:
+                dup = True
+                break
+        if not dup:
+            new[m] = srcs[j]
+            m += 1
+    srcs = new[:m]
     if cnt_e + m <= mmax:
         for j in range(m):
             lk_e[cnt_e + j] = srcs[j]

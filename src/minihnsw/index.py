@@ -143,6 +143,7 @@ class HNSWIndex:
         batch_frac: float = 0.002,
         max_batch: int = 4096,
         serial_prefix: int = 2000,
+        intra_batch: bool = True,
         verbose: bool = False,
     ) -> None:
         """Insert vectors. ``labels`` are your own int ids (default: 0..n-1 in insertion order).
@@ -151,7 +152,9 @@ class HNSWIndex:
         ``max_batch``) whose members search the graph concurrently; the first
         ``serial_prefix`` nodes and any node that would become the new entry point are
         inserted one by one. ``parallel=False`` is the textbook one-at-a-time insert and
-        builds exactly the same graph as ``ReferenceHNSW``.
+        builds exactly the same graph as ``ReferenceHNSW``. ``intra_batch`` adds each
+        batch member's exact in-batch nearest neighbours to its candidates (members
+        cannot see each other through the graph).
         """
         X = self._prep(X)
         m = X.shape[0]
@@ -201,9 +204,13 @@ class HNSWIndex:
                 rest = nodes[~high]
                 if rest.size:
                     entry, maxl = int(self.state[0]), int(self.state[1])
+                    if intra_batch:
+                        ii, idd = K.batch_knn(rest, self.X, metric, self.M)
+                    else:
+                        ii, idd = np.full((rest.size, 0), -1, np.int64), np.empty((rest.size, 0), np.float32)
                     K.batch_connect(
                         rest, self.X, self.levels, *self._G, entry, maxl, self.M,
-                        self.ef_construction, metric, self.heuristic, self.keep_pruned, pvis, ptags, cap,
+                        self.ef_construction, metric, self.heuristic, self.keep_pruned, pvis, ptags, cap, ii, idd,
                     )  # fmt: skip
                     K.batch_backlink(
                         rest, self.X, self.levels, *self._G, maxl, self.M, self.M0,
