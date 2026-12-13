@@ -188,7 +188,7 @@ def test_save_load_roundtrip(tmp_path, data):
     p = tmp_path / "idx.npz"
     h.save(p)
     g = HNSWIndex.load(p)
-    for a, b in zip(h.knn_query(Q, 10), g.knn_query(Q, 10)):
+    for a, b in zip(h.knn_query(Q, 10), g.knn_query(Q, 10), strict=True):
         np.testing.assert_array_equal(a, b)
     # the loaded index keeps growing exactly like the original would
     h.add_items(X[2000:2500])

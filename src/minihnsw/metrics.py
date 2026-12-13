@@ -9,6 +9,6 @@ def recall_at_k(found: np.ndarray, truth: np.ndarray, k: int | None = None) -> f
     truth = np.asarray(truth)
     k = found.shape[1] if k is None else k
     hits = 0
-    for f, t in zip(found[:, :k], truth[:, :k]):
+    for f, t in zip(found[:, :k], truth[:, :k], strict=True):
         hits += len(np.intersect1d(f, t, assume_unique=False))
     return hits / (k * found.shape[0])
