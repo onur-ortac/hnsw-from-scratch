@@ -43,6 +43,7 @@ class HNSWIndex:
     heuristic: use the diversity heuristic (Algorithm 4) instead of "M closest" (Algorithm 3).
     keep_pruned: back-fill with pruned candidates when the heuristic keeps fewer than M.
     seed: seeds the level draw, so builds are reproducible.
+    level_mult: override mL = 1/ln(M); 0 disables the hierarchy (flat NSW).
     """
 
     def __init__(
@@ -55,6 +56,7 @@ class HNSWIndex:
         heuristic: bool = True,
         keep_pruned: bool = False,
         seed: int = 0,
+        level_mult: float | None = None,
     ):
         if metric not in _METRICS:
             raise ValueError(f"metric must be one of {sorted(_METRICS)}, got {metric!r}")
@@ -69,7 +71,8 @@ class HNSWIndex:
         self.heuristic = bool(heuristic)
         self.keep_pruned = bool(keep_pruned)
         self.seed = int(seed)
-        self.mL = 1.0 / math.log(self.M)
+        # level_mult=0 puts every node on layer 0: a flat NSW graph (used by the ablation)
+        self.mL = 1.0 / math.log(self.M) if level_mult is None else float(level_mult)
         self._rng = np.random.default_rng(seed)
 
         self.n = 0
@@ -246,10 +249,11 @@ class HNSWIndex:
             )
             self._qscratch = v
         visited, tags = v
-        ids, d = K.knn_batch(
+        ids, d, nd = K.knn_batch(
             self.X, self.n, Q, k, ef, _METRICS[self.metric], self._G,
             int(self.state[0]), int(self.state[1]), visited, tags, max(self.n, 1), allowed,
         )  # fmt: skip
+        self.last_query_distance_evals = nd
         return self._to_labels(ids), d
 
     def _filter_mask(self, filter) -> np.ndarray:
@@ -324,6 +328,7 @@ class HNSWIndex:
             "dim": self.dim, "metric": self.metric, "M": self.M,
             "ef_construction": self.ef_construction, "ef": self.ef,
             "heuristic": self.heuristic, "keep_pruned": self.keep_pruned, "seed": self.seed, "n": self.n,
+            "level_mult": self.mL,
         }  # fmt: skip
         np.savez(
             path, meta=json.dumps(meta), X=self.X[: self.n], labels=self.labels[: self.n],
@@ -337,7 +342,7 @@ class HNSWIndex:
         meta = json.loads(str(z["meta"]))
         idx = cls(
             meta["dim"], meta["metric"], meta["M"], meta["ef_construction"], meta["ef"],
-            meta["heuristic"], meta["keep_pruned"], meta["seed"],
+            meta["heuristic"], meta["keep_pruned"], meta["seed"], meta.get("level_mult"),
         )  # fmt: skip
         for name in ("X", "labels", "levels", "links0", "cnt0", "upper_off", "linksU", "cntU", "state"):
             setattr(idx, name, np.ascontiguousarray(z[name]))

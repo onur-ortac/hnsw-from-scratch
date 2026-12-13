@@ -123,7 +123,7 @@ def main():
             build_s = json.loads(Path(a.load_index + ".build.json").read_text())["build_s"]
         else:
             warm = HNSWIndex(X.shape[1], metric, a.M, a.efc)
-            warm.add_items(X[:1000])  # JIT compile outside the timer
+            warm.add_items(X[:5000])  # JIT compile (serial + parallel kernels) outside the timer
             h = HNSWIndex(X.shape[1], metric, a.M, a.efc)
             _, build_s = timed(h.add_items, X, verbose=True)
             if a.save_index:

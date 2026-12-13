@@ -111,13 +111,13 @@ def next_tag(visited, tags, t):
 
 # --------------------------------------------------------------------- Algorithm 2
 @njit(fastmath=True, cache=True)
-def search_layer(X, q, ep, n_ep, ef, level, metric, G, visited, tag, cd, ci, rd, ri, allowed):
+def search_layer(X, q, ep, n_ep, ef, level, metric, G, visited, tag, cd, ci, rd, ri, allowed, stats):
     """Best-first search on one layer. Results are left in (rd, ri) as a max-heap
     stored with negated distances; returns how many there are.
 
     ``allowed`` is a uint8 mask over node ids, or an empty array for "no filter".
     Filtered-out nodes are still walked through (they keep the graph connected) but
-    never enter the result set.
+    never enter the result set. ``stats[0]`` counts distance evaluations.
     """
     filtered = allowed.shape[0] > 0
     nc = 0
@@ -147,6 +147,7 @@ def search_layer(X, q, ep, n_ep, ef, level, metric, G, visited, tag, cd, ci, rd,
                 continue
             visited[e] = tag
             d = dist_vec(X, e, q, metric)
+            stats[0] += 1
             lower = -rd[0] if nr > 0 else _INF
             if nr < ef or d < lower:
                 nc = heap_push(cd, ci, nc, d, e)
@@ -167,7 +168,7 @@ def sorted_results(rd, ri, nr, out_d, out_i):
 
 
 @njit(fastmath=True, cache=True)
-def greedy_descent(X, q, cur, top_level, stop_level, metric, G):
+def greedy_descent(X, q, cur, top_level, stop_level, metric, G, stats):
     """ef=1 search from ``top_level`` down to ``stop_level + 1``: keep stepping to the
     closest neighbour until no neighbour is closer."""
     dcur = dist_vec(X, cur, q, metric)
@@ -179,6 +180,7 @@ def greedy_descent(X, q, cur, top_level, stop_level, metric, G):
             for j in range(cnt):
                 e = lk[j]
                 d = dist_vec(X, e, q, metric)
+                stats[0] += 1
                 if d < dcur:
                     dcur = d
                     cur = e
@@ -244,12 +246,13 @@ def insert(node, X, levels, G, state, M, M0, efc, metric, heuristic, keep_pruned
         return
     no_filter = np.empty(0, np.uint8)
 
-    cur = greedy_descent(X, q, entry, maxl, lvl, metric, G)
+    stats = np.zeros(1, np.int64)
+    cur = greedy_descent(X, q, entry, maxl, lvl, metric, G, stats)
     ep[0] = cur
     n_ep = 1
     for lc in range(min(lvl, maxl), -1, -1):
         tag = next_tag(visited, tags, 0)
-        nr = search_layer(X, q, ep, n_ep, efc, lc, metric, G, visited, tag, cd, ci, rd, ri, no_filter)
+        nr = search_layer(X, q, ep, n_ep, efc, lc, metric, G, visited, tag, cd, ci, rd, ri, no_filter, stats)
         sorted_results(rd, ri, nr, wd, wi)
         if heuristic:
             ns = select_heuristic(X, wd, wi, nr, M, metric, sel, keep_pruned)
@@ -307,6 +310,7 @@ def knn_batch(X, n, Q, k, ef, metric, G, entry, maxl, visited, tags, cand_cap, a
     nt = visited.shape[0]
     out_i = np.full((nq, k), -1, np.int64)
     out_d = np.full((nq, k), np.inf, np.float32)
+    out_nd = np.zeros(nq, np.int64)  # distance evaluations per query
     efs = max(ef, k)
     chunk = (nq + nt - 1) // nt
     for t in prange(nt):
@@ -317,19 +321,22 @@ def knn_batch(X, n, Q, k, ef, metric, G, entry, maxl, visited, tags, cand_cap, a
         wd = np.empty(efs + 1, np.float32)
         wi = np.empty(efs + 1, np.int32)
         ep = np.empty(1, np.int32)
+        stats = np.zeros(1, np.int64)
         vis = visited[t]
         for qi in range(t * chunk, min(nq, (t + 1) * chunk)):
             if entry < 0 or n == 0:
                 continue
             q = Q[qi]
-            ep[0] = greedy_descent(X, q, entry, maxl, 0, metric, G)
+            stats[0] = 1  # the entry point
+            ep[0] = greedy_descent(X, q, entry, maxl, 0, metric, G, stats)
             tag = next_tag(vis, tags, t)
-            nr = search_layer(X, q, ep, 1, efs, 0, metric, G, vis, tag, cd, ci, rd, ri, allowed)
+            nr = search_layer(X, q, ep, 1, efs, 0, metric, G, vis, tag, cd, ci, rd, ri, allowed, stats)
+            out_nd[qi] = stats[0]
             sorted_results(rd, ri, nr, wd, wi)
             for j in range(min(k, nr)):
                 out_i[qi, j] = wi[j]
                 out_d[qi, j] = wd[j]
-    return out_i, out_d
+    return out_i, out_d, out_nd
 
 
 @njit(parallel=True, fastmath=True, cache=True)
@@ -381,11 +388,12 @@ def connect_node(
     no_filter = np.empty(0, np.uint8)
     q = X[node]
     lvl = levels[node]
-    ep[0] = greedy_descent(X, q, entry, maxl, lvl, metric, G)
+    stats = np.zeros(1, np.int64)
+    ep[0] = greedy_descent(X, q, entry, maxl, lvl, metric, G, stats)
     n_ep = 1
     for lc in range(min(lvl, maxl), -1, -1):
         tag = next_tag(vis, tags, t)
-        nr = search_layer(X, q, ep, n_ep, efc, lc, metric, G, vis, tag, cd, ci, rd, ri, no_filter)
+        nr = search_layer(X, q, ep, n_ep, efc, lc, metric, G, vis, tag, cd, ci, rd, ri, no_filter, stats)
         sorted_results(rd, ri, nr, wd, wi)
         if heuristic:
             ns = select_heuristic(X, wd, wi, nr, M, metric, sel, keep_pruned)
