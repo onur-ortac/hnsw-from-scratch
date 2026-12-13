@@ -66,6 +66,7 @@ def main():
     ap.add_argument("--efc", type=int, default=200)
     ap.add_argument("--threads", type=int, default=os.cpu_count())
     ap.add_argument("--libs", default="minihnsw,brute,hnswlib,faiss")
+    ap.add_argument("--quantize", default=None)
     ap.add_argument("--save-index", default=None)
     ap.add_argument("--load-index", default=None)
     ap.add_argument("--out", required=True)
@@ -122,9 +123,10 @@ def main():
             h = HNSWIndex.load(a.load_index)
             build_s = json.loads(Path(a.load_index + ".build.json").read_text())["build_s"]
         else:
-            warm = HNSWIndex(X.shape[1], metric, a.M, a.efc)
+            warm = HNSWIndex(X.shape[1], metric, a.M, a.efc, quantize=a.quantize)
             warm.add_items(X[:5000])  # JIT compile (serial + parallel kernels) outside the timer
-            h = HNSWIndex(X.shape[1], metric, a.M, a.efc)
+            warm.knn_query(Q[:10])
+            h = HNSWIndex(X.shape[1], metric, a.M, a.efc, quantize=a.quantize)
             _, build_s = timed(h.add_items, X, verbose=True)
             if a.save_index:
                 h.save(a.save_index)

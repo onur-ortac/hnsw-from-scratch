@@ -44,6 +44,8 @@ class HNSWIndex:
     keep_pruned: back-fill with pruned candidates when the heuristic keeps fewer than M.
     seed: seeds the level draw, so builds are reproducible.
     level_mult: override mL = 1/ln(M); 0 disables the hierarchy (flat NSW).
+    quantize: ``"int8"`` stores vectors as int8 codes, x ~ scale * code, with one global
+        scale fixed by the first ``add_items`` call (4x less memory; see README).
     """
 
     def __init__(
@@ -57,11 +59,16 @@ class HNSWIndex:
         keep_pruned: bool = False,
         seed: int = 0,
         level_mult: float | None = None,
+        quantize: str | None = None,
     ):
         if metric not in _METRICS:
             raise ValueError(f"metric must be one of {sorted(_METRICS)}, got {metric!r}")
         if M < 2:
             raise ValueError("M must be >= 2")
+        if quantize not in (None, "int8"):
+            raise ValueError("quantize must be None or 'int8'")
+        self.quantize = quantize
+        self.scale = 1.0
         self.dim = int(dim)
         self.metric = metric
         self.M = int(M)
@@ -76,7 +83,7 @@ class HNSWIndex:
         self._rng = np.random.default_rng(seed)
 
         self.n = 0
-        self.X = np.empty((0, self.dim), np.float32)
+        self.X = np.empty((0, self.dim), np.int8 if quantize else np.float32)
         self.labels = np.empty(0, np.int64)
         self.levels = np.empty(0, np.int32)
         self.links0 = np.empty((0, self.M0), np.int32)
@@ -166,6 +173,10 @@ class HNSWIndex:
         labels = np.asarray(labels, np.int64)
         if labels.shape != (m,):
             raise ValueError("labels must have one entry per vector")
+        if self.quantize:
+            if self.n == 0:
+                self.scale = float(np.abs(X).max() / 127.0) or 1.0
+            X = np.clip(np.rint(X / self.scale), -127, 127).astype(np.int8)
         start = self.n
         end = start + m
         self._grow(m)
@@ -235,6 +246,7 @@ class HNSWIndex:
         Missing results (k > allowed points) come back as label -1, distance inf.
         """
         Q = self._prep(Q)
+        Qk = Q / np.float32(self.scale) if self.quantize else Q  # query into code space
         ef = self.ef if ef is None else int(ef)
         k = int(k)
         if k < 1:
@@ -264,10 +276,13 @@ class HNSWIndex:
             self._qscratch = v
         visited, tags = v
         ids, d, nd = K.knn_batch(
-            self.X, self.n, Q, k, ef, _METRICS[self.metric], self._G,
+            self.X, self.n, Qk, k, ef, _METRICS[self.metric], self._G,
             int(self.state[0]), int(self.state[1]), visited, tags, max(self.n, 1), allowed,
         )  # fmt: skip
         self.last_query_distance_evals = nd
+        if self.quantize:  # back from code-space distances to real ones
+            s2 = np.float32(self.scale**2)
+            d = d * s2 if self.metric == "l2" else 1.0 - s2 * (1.0 - d)
         return self._to_labels(ids), d
 
     def mark_deleted(self, labels) -> int:
@@ -302,7 +317,8 @@ class HNSWIndex:
         ids = np.full((Q.shape[0], k), -1, np.int64)
         d = np.full((Q.shape[0], k), np.inf, np.float32)
         if sub.size:
-            dd = pairwise_distances(Q, self.X[sub], self.metric)
+            Xs = self.X[sub].astype(np.float32) * np.float32(self.scale) if self.quantize else self.X[sub]
+            dd = pairwise_distances(Q, Xs, self.metric)
             kk = min(k, sub.size)
             top = np.argsort(dd, axis=1)[:, :kk]
             ids[:, :kk] = sub[top]
@@ -355,7 +371,7 @@ class HNSWIndex:
             "dim": self.dim, "metric": self.metric, "M": self.M,
             "ef_construction": self.ef_construction, "ef": self.ef,
             "heuristic": self.heuristic, "keep_pruned": self.keep_pruned, "seed": self.seed, "n": self.n,
-            "level_mult": self.mL,
+            "level_mult": self.mL, "quantize": self.quantize, "scale": self.scale,
         }  # fmt: skip
         np.savez(
             path, meta=json.dumps(meta), X=self.X[: self.n], labels=self.labels[: self.n],
@@ -370,11 +386,12 @@ class HNSWIndex:
         meta = json.loads(str(z["meta"]))
         idx = cls(
             meta["dim"], meta["metric"], meta["M"], meta["ef_construction"], meta["ef"],
-            meta["heuristic"], meta["keep_pruned"], meta["seed"], meta.get("level_mult"),
+            meta["heuristic"], meta["keep_pruned"], meta["seed"], meta.get("level_mult"), meta.get("quantize"),
         )  # fmt: skip
         for name in ("X", "labels", "levels", "links0", "cnt0", "upper_off", "linksU", "cntU", "state"):
             setattr(idx, name, np.ascontiguousarray(z[name]))
         idx.n = meta["n"]
+        idx.scale = meta.get("scale", 1.0)
         if "deleted" in z.files and z["deleted"].size:
             idx.deleted = z["deleted"].copy()
         idx._rng.bit_generator.state = json.loads(str(z["rng"]))

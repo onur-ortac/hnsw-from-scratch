@@ -30,14 +30,16 @@ _INF = np.float32(np.inf)
 # --------------------------------------------------------------------- distances
 @njit(inline="always", fastmath=True, cache=True)
 def dist_vec(X, i, q, metric):
+    # The casts are no-ops for float32 storage; for int8 storage (quantize="int8") Numba
+    # compiles a separate specialisation and they stop int8 arithmetic from wrapping.
     s = np.float32(0.0)
     if metric == L2:
         for d in range(q.shape[0]):
-            t = X[i, d] - q[d]
+            t = np.float32(X[i, d]) - np.float32(q[d])
             s += t * t
         return s
     for d in range(q.shape[0]):
-        s += X[i, d] * q[d]
+        s += np.float32(X[i, d]) * np.float32(q[d])
     return np.float32(1.0) - s
 
 
