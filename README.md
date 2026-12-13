@@ -41,6 +41,16 @@ time on one thread (median). Full sweeps in `results/`.
 0.07% of neighbours (ties and rounding at the 10th place). For GloVe the ground
 truth of the 1M subset is computed with NumPy.
 
+GloVe needs a denser graph to pass 95%. With M=48, efConstruction=400:
+
+| GloVe-100, 1M, M=48 | build | ef | recall@10 | QPS |
+|---|---|---|---|---|
+| **minihnsw** | 559 s | 192 | 0.950 | 3,975 |
+| hnswlib | 537 s | 192 | 0.950 | 3,275 |
+
+That is 8.4× the exact faiss scan at 95% recall: much less than SIFT's 65×, which is
+the honest size of the win on hard data.
+
 ![GloVe recall vs QPS](docs/recall_qps_glove1m.png)
 
 A note on "faster than C++": the pip wheels of hnswlib and faiss are generic builds,
