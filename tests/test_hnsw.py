@@ -203,7 +203,7 @@ def test_filtered_search(data):
     rng = np.random.default_rng(0)
     for frac in (0.5, 0.1, 0.01):  # 0.01 takes the exact fallback path
         mask = rng.random(len(X)) < frac
-        ids, d = h.knn_query(Q, 10, ef=100, filter=mask)
+        ids, _ = h.knn_query(Q, 10, ef=100, filter=mask)
         assert mask[ids[ids >= 0]].all()
         gt, _ = exact(X[mask], Q, 10, "l2")
         assert recall_at_k(ids, np.flatnonzero(mask)[gt]) > 0.9
@@ -237,5 +237,5 @@ def test_duplicate_vectors():
     X = np.repeat(np.random.default_rng(0).standard_normal((50, 8)), 20, axis=0).astype(np.float32)
     h = HNSWIndex(8, M=8, ef_construction=64)
     h.add_items(X)
-    ids, d = h.knn_query(X[::20], 20, ef=200)
+    _, d = h.knn_query(X[::20], 20, ef=200)
     assert np.isclose(d, 0, atol=1e-4).mean() > 0.95

@@ -25,7 +25,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from minihnsw import BruteForceIndex, HNSWIndex, recall_at_k  # noqa: E402
+from minihnsw import BruteForceIndex, HNSWIndex, recall_at_k
 
 EFS = [10, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512]
 

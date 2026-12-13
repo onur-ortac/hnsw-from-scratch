@@ -92,7 +92,7 @@ def get_links(G, node, level):
 
 @njit(inline="always", cache=True)
 def set_count(G, node, level, c):
-    links0, cnt0, upper_off, linksU, cntU = G
+    _, cnt0, upper_off, _, cntU = G
     if level == 0:
         cnt0[node] = c
     else:
