@@ -88,7 +88,50 @@ index.save("index.npz"); index = HNSWIndex.load("index.npz")
 
 <!-- ABLATION -->
 
-<!-- RADAR -->
+## Does it help a real RAG system? Greenwashing Radar, 51 real reports
+
+Greenwashing Radar extracts emissions, energy, water and waste KPIs from corporate
+sustainability reports (Turkish and English PDFs, up to 340 pages). Before an LLM sees
+anything, a retriever must pick the few passages that hold the numbers. Radar's
+evaluation set has every KPI hand-labelled with the PDF page it is printed on, so
+retrieval can be scored exactly: for each (report, KPI type) pair, does a top-k
+chunk come from a page where the gold value is printed?
+
+* 51 reports with KPI labels (38 dev + 13 holdout), 18,316 chunks (Radar's own PDF
+  parser and chunker), 277 (report, KPI type) queries. Query texts were written once,
+  bilingually, before looking at results (`bench/radar_retrieval.py`).
+* **lexical** = Radar's current retriever, unchanged (BM25 + char n-gram TF-IDF, RRF).
+* **dense** = `intfloat/multilingual-e5-small` embeddings in **one corpus-wide
+  minihnsw index**, searched with a per-report filter (graph search forced on, so the
+  index is actually exercised).
+* **hybrid** = RRF of the two rankings.
+
+| retriever | hit@1 | hit@3 | hit@5 | hit@10 | MRR@10 |
+|---|---|---|---|---|---|
+| lexical (Radar today) | 0.35 | 0.56 | 0.70 | 0.87 | 0.49 |
+| dense (e5-small + minihnsw) | **0.42** | **0.65** | **0.81** | 0.89 | **0.57** |
+| hybrid (RRF) | 0.38 | 0.61 | 0.79 | **0.91** | 0.54 |
+
+Holdout only (13 reports never used while building Radar, 58 queries): hit@5
+lexical 0.66, dense 0.69, hybrid **0.76**.
+
+What this says, honestly:
+
+* Dense retrieval finds the right page more often than Radar's lexical retriever,
+  for every one of the 11 KPI types (hit@5 by type in `results/radar_retrieval.json`;
+  the biggest gains are scope 3, renewable share and waste, where reports use many
+  different phrasings).
+* On the small holdout the margin shrinks and the hybrid is best, so the change I
+  would ship to Radar is the hybrid, not dense alone.
+* The filtered HNSW search returned 98.5% of the exact dense top-10, and every hit@k
+  number above is identical to exact dense search: at this scale, the index costs
+  nothing in quality.
+* It also costs almost nothing in time: building the index over 18k chunks took
+  1.8 s and all 277 filtered queries 5 s, while **embedding** the corpus with a small
+  transformer on 4 CPU cores took 24 minutes. For a corpus this size the vector index
+  is not the bottleneck; the embedding model is. HNSW starts to matter when the corpus
+  grows to millions of chunks (the SIFT/GloVe results above).
+
 
 ## What failed, and what I learned from it
 

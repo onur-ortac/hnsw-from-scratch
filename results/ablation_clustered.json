@@ -1,0 +1,213 @@
+{
+ "dataset": "clustered-200k",
+ "n": 200000,
+ "variants": {
+  "HNSW (heuristic, hierarchy)": {
+   "params": {},
+   "build_s": 5.905733263999991,
+   "points": [
+    {
+     "ef": 10,
+     "recall": 0.99345,
+     "dist_evals": 149.0385
+    },
+    {
+     "ef": 16,
+     "recall": 0.99835,
+     "dist_evals": 173.2915
+    },
+    {
+     "ef": 24,
+     "recall": 0.999,
+     "dist_evals": 202.0605
+    },
+    {
+     "ef": 32,
+     "recall": 0.999,
+     "dist_evals": 228.3895
+    },
+    {
+     "ef": 48,
+     "recall": 0.999,
+     "dist_evals": 275.3535
+    },
+    {
+     "ef": 64,
+     "recall": 0.999,
+     "dist_evals": 317.213
+    },
+    {
+     "ef": 96,
+     "recall": 0.999,
+     "dist_evals": 391.974
+    },
+    {
+     "ef": 128,
+     "recall": 0.999,
+     "dist_evals": 457.608
+    },
+    {
+     "ef": 256,
+     "recall": 0.999,
+     "dist_evals": 676.311
+    }
+   ],
+   "stats": {
+    "n": 200000,
+    "dim": 32,
+    "metric": "l2",
+    "M": 16,
+    "ef_construction": 200,
+    "max_level": 4,
+    "nodes_per_level": [
+     200000,
+     12316,
+     794,
+     58,
+     3
+    ],
+    "mean_degree_l0": 10.27594,
+    "graph_bytes": 28895628,
+    "vector_bytes": 25600000
+   }
+  },
+  "no heuristic (M closest)": {
+   "params": {
+    "heuristic": false
+   },
+   "build_s": 6.15175477799994,
+   "points": [
+    {
+     "ef": 10,
+     "recall": 0.897,
+     "dist_evals": 238.311
+    },
+    {
+     "ef": 16,
+     "recall": 0.9015,
+     "dist_evals": 264.0045
+    },
+    {
+     "ef": 24,
+     "recall": 0.91135,
+     "dist_evals": 294.741
+    },
+    {
+     "ef": 32,
+     "recall": 0.91385,
+     "dist_evals": 320.532
+    },
+    {
+     "ef": 48,
+     "recall": 0.91885,
+     "dist_evals": 365.945
+    },
+    {
+     "ef": 64,
+     "recall": 0.9255,
+     "dist_evals": 405.76
+    },
+    {
+     "ef": 96,
+     "recall": 0.93385,
+     "dist_evals": 474.369
+    },
+    {
+     "ef": 128,
+     "recall": 0.9399,
+     "dist_evals": 533.563
+    },
+    {
+     "ef": 256,
+     "recall": 0.9459,
+     "dist_evals": 721.6855
+    }
+   ],
+   "stats": {
+    "n": 200000,
+    "dim": 32,
+    "metric": "l2",
+    "M": 16,
+    "ef_construction": 200,
+    "max_level": 4,
+    "nodes_per_level": [
+     200000,
+     12316,
+     794,
+     58,
+     3
+    ],
+    "mean_degree_l0": 25.463365,
+    "graph_bytes": 28895628,
+    "vector_bytes": 25600000
+   }
+  },
+  "no hierarchy (flat NSW)": {
+   "params": {
+    "level_mult": 0.0
+   },
+   "build_s": 6.928056474999721,
+   "points": [
+    {
+     "ef": 10,
+     "recall": 0.99085,
+     "dist_evals": 298.563
+    },
+    {
+     "ef": 16,
+     "recall": 0.9969,
+     "dist_evals": 321.1585
+    },
+    {
+     "ef": 24,
+     "recall": 0.999,
+     "dist_evals": 348.139
+    },
+    {
+     "ef": 32,
+     "recall": 0.999,
+     "dist_evals": 372.8095
+    },
+    {
+     "ef": 48,
+     "recall": 0.999,
+     "dist_evals": 417.054
+    },
+    {
+     "ef": 64,
+     "recall": 0.999,
+     "dist_evals": 456.92
+    },
+    {
+     "ef": 96,
+     "recall": 0.999,
+     "dist_evals": 528.2785
+    },
+    {
+     "ef": 128,
+     "recall": 0.999,
+     "dist_evals": 591.4895
+    },
+    {
+     "ef": 256,
+     "recall": 0.999,
+     "dist_evals": 803.6865
+    }
+   ],
+   "stats": {
+    "n": 200000,
+    "dim": 32,
+    "metric": "l2",
+    "M": 16,
+    "ef_construction": 200,
+    "max_level": 0,
+    "nodes_per_level": [
+     200000
+    ],
+    "mean_degree_l0": 10.27595,
+    "graph_bytes": 28000000,
+    "vector_bytes": 25600000
+   }
+  }
+ }
+}
