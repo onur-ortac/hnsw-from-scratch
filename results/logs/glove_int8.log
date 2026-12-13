@@ -1,0 +1,31 @@
+data (1000000, 100) queries (10000, 100) metric cosine
+brute numpy: 157 qps batch, 18.75 ms/query single
+  inserted    88,124/1,000,000     10.0s  8,807/s
+  inserted   180,290/1,000,000     20.1s  8,990/s
+  inserted   268,202/1,000,000     30.1s  8,911/s
+  inserted   357,529/1,000,000     40.2s  8,902/s
+  inserted   439,167/1,000,000     50.2s  8,744/s
+  inserted   517,312/1,000,000     60.3s  8,580/s
+  inserted   587,842/1,000,000     70.4s  8,352/s
+  inserted   652,175/1,000,000     80.5s  8,104/s
+  inserted   719,230/1,000,000     90.5s  7,948/s
+  inserted   780,614/1,000,000    100.7s  7,754/s
+  inserted   850,622/1,000,000    110.9s  7,668/s
+  inserted   914,043/1,000,000    121.1s  7,549/s
+  inserted   978,276/1,000,000    131.2s  7,454/s
+  inserted 1,000,000/1,000,000    134.9s  7,414/s
+minihnsw build 136.3s  {'n': 1000000, 'dim': 100, 'metric': 'cosine', 'M': 16, 'ef_construction': 200, 'max_level': 5, 'nodes_per_level': [1000000, 62675, 4005, 270, 15, 1], 'mean_degree_l0': 23.307111, 'graph_bytes': 144553688, 'vector_bytes': 100000000}
+  minihnsw   ef=  10 recall=0.4764 qps=   79,514 p50=0.088ms
+  minihnsw   ef=  16 recall=0.5600 qps=   64,346 p50=0.097ms
+  minihnsw   ef=  24 recall=0.6238 qps=   47,547 p50=0.155ms
+  minihnsw   ef=  32 recall=0.6642 qps=   43,388 p50=0.145ms
+  minihnsw   ef=  48 recall=0.7164 qps=   34,833 p50=0.195ms
+  minihnsw   ef=  64 recall=0.7500 qps=   26,182 p50=0.241ms
+  minihnsw   ef=  96 recall=0.7896 qps=   18,004 p50=0.326ms
+  minihnsw   ef= 128 recall=0.8150 qps=   12,961 p50=0.400ms
+  minihnsw   ef= 192 recall=0.8438 qps=    7,624 p50=0.585ms
+  minihnsw   ef= 256 recall=0.8622 qps=    6,998 p50=0.862ms
+  minihnsw   ef= 384 recall=0.8853 qps=    3,569 p50=1.117ms
+  minihnsw   ef= 512 recall=0.8990 qps=    1,824 p50=1.431ms
+wrote results/glove1m_int8.json
+Q4DONE

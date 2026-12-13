@@ -153,6 +153,30 @@ query** (hardware-independent: no timing noise). Exact search on 200k points cos
   2.2× faster with a visibly worse graph.
 
 
+## Memory: int8 quantisation and re-ranking
+
+`HNSWIndex(..., quantize="int8")` stores each coordinate as an 8-bit code with one
+global scale (x ≈ scale × code), the graph search runs on the codes, and
+`knn_query(..., rerank=X_float, rerank_k=40)` optionally re-sorts the best 40
+candidates by exact distance using full-precision vectors that can stay on disk
+(`np.memmap`). SIFT1M, M=16, efC=200, ef=64:
+
+| vectors in RAM | recall@10 at ef=64 | best recall (ef=512) | QPS at ef=64 |
+|---|---|---|---|
+| float32, 512 MB | 0.963 | 0.999 | 23,857 |
+| int8, **128 MB** | 0.942 | 0.972 | 16,494 |
+| int8 + re-rank 40 from float | 0.962 | 0.999 | 13,426 |
+
+* Quantisation noise puts a ceiling on recall (0.972 no matter how large `ef` gets):
+  neighbours closer together than one quantisation step become indistinguishable.
+  Re-ranking 40 candidates removes the ceiling completely.
+* On GloVe (cosine) the ceiling is lower (0.899 vs 0.929 at ef=512): one global scale
+  wastes resolution on dimensions with a small range. Per-dimension scales would fix
+  that and are the obvious next step.
+* int8 is slower here, not faster: the distance loop converts every code to float
+  and Numba does not vectorise it as well as the float32 loop. The win is memory, not
+  speed. The re-rank step is a Python loop over queries, which costs another ~20%.
+
 ## Does it help a real RAG system? Greenwashing Radar, 51 real reports
 
 Greenwashing Radar extracts emissions, energy, water and waste KPIs from corporate
