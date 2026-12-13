@@ -1,0 +1,94 @@
+data (1000000, 128) queries (10000, 128) metric l2
+numpy brute-force recall vs file gt: 0.9993
+brute numpy: 96 qps batch, 240.31 ms/query single
+  inserted    20,000/1,000,000      2.8s  7,170/s
+  inserted    40,000/1,000,000      6.7s  5,985/s
+  inserted    60,000/1,000,000     11.1s  5,407/s
+  inserted    80,000/1,000,000     16.8s  4,759/s
+  inserted   100,000/1,000,000     22.7s  4,399/s
+  inserted   120,000/1,000,000     29.4s  4,078/s
+  inserted   140,000/1,000,000     36.6s  3,826/s
+  inserted   160,000/1,000,000     44.2s  3,617/s
+  inserted   180,000/1,000,000     52.9s  3,400/s
+  inserted   200,000/1,000,000     61.1s  3,275/s
+  inserted   220,000/1,000,000     69.5s  3,167/s
+  inserted   240,000/1,000,000     77.7s  3,089/s
+  inserted   260,000/1,000,000     86.1s  3,020/s
+  inserted   280,000/1,000,000     94.5s  2,963/s
+  inserted   300,000/1,000,000    103.2s  2,906/s
+  inserted   320,000/1,000,000    112.0s  2,856/s
+  inserted   340,000/1,000,000    121.1s  2,807/s
+  inserted   360,000/1,000,000    130.4s  2,761/s
+  inserted   380,000/1,000,000    139.6s  2,722/s
+  inserted   400,000/1,000,000    149.0s  2,685/s
+  inserted   420,000/1,000,000    158.1s  2,657/s
+  inserted   440,000/1,000,000    166.6s  2,641/s
+  inserted   460,000/1,000,000    175.3s  2,624/s
+  inserted   480,000/1,000,000    184.6s  2,600/s
+  inserted   500,000/1,000,000    194.4s  2,573/s
+  inserted   520,000/1,000,000    204.0s  2,549/s
+  inserted   540,000/1,000,000    214.2s  2,521/s
+  inserted   560,000/1,000,000    224.2s  2,498/s
+  inserted   580,000/1,000,000    234.2s  2,476/s
+  inserted   600,000/1,000,000    244.6s  2,453/s
+  inserted   620,000/1,000,000    253.8s  2,443/s
+  inserted   640,000/1,000,000    262.7s  2,437/s
+  inserted   660,000/1,000,000    270.0s  2,444/s
+  inserted   680,000/1,000,000    278.9s  2,438/s
+  inserted   700,000/1,000,000    288.8s  2,424/s
+  inserted   720,000/1,000,000    297.8s  2,418/s
+  inserted   740,000/1,000,000    306.9s  2,411/s
+  inserted   760,000/1,000,000    315.8s  2,407/s
+  inserted   780,000/1,000,000    323.7s  2,409/s
+  inserted   800,000/1,000,000    332.8s  2,404/s
+  inserted   820,000/1,000,000    341.3s  2,402/s
+  inserted   840,000/1,000,000    349.9s  2,401/s
+  inserted   860,000/1,000,000    359.0s  2,396/s
+  inserted   880,000/1,000,000    367.8s  2,392/s
+  inserted   900,000/1,000,000    376.4s  2,391/s
+  inserted   920,000/1,000,000    385.2s  2,389/s
+  inserted   940,000/1,000,000    395.6s  2,376/s
+  inserted   960,000/1,000,000    406.3s  2,363/s
+  inserted   980,000/1,000,000    416.2s  2,354/s
+  inserted 1,000,000/1,000,000    425.7s  2,349/s
+minihnsw build 426.0s  {'n': 1000000, 'dim': 128, 'metric': 'l2', 'M': 16, 'ef_construction': 200, 'max_level': 5, 'nodes_per_level': [1000000, 62675, 4005, 270, 15, 1], 'mean_degree_l0': 20.934699, 'graph_bytes': 144553688, 'vector_bytes': 512000000}
+  minihnsw   ef=  10 recall=0.7060 qps=   95,349 p50=0.064ms
+  minihnsw   ef=  16 recall=0.7984 qps=   68,573 p50=0.073ms
+  minihnsw   ef=  24 recall=0.8635 qps=   49,445 p50=0.085ms
+  minihnsw   ef=  32 recall=0.9015 qps=   45,776 p50=0.112ms
+  minihnsw   ef=  48 recall=0.9417 qps=   32,250 p50=0.150ms
+  minihnsw   ef=  64 recall=0.9617 qps=   26,104 p50=0.202ms
+  minihnsw   ef=  96 recall=0.9806 qps=   18,171 p50=0.303ms
+  minihnsw   ef= 128 recall=0.9886 qps=   13,292 p50=0.383ms
+  minihnsw   ef= 192 recall=0.9949 qps=    9,231 p50=0.511ms
+  minihnsw   ef= 256 recall=0.9971 qps=    7,557 p50=0.691ms
+  minihnsw   ef= 384 recall=0.9986 qps=    5,008 p50=1.020ms
+  minihnsw   ef= 512 recall=0.9990 qps=    3,674 p50=1.141ms
+hnswlib build 139.5s (4 threads)
+  hnswlib    ef=  10 recall=0.7099 qps=   71,648 p50=0.061ms
+  hnswlib    ef=  16 recall=0.8026 qps=   48,742 p50=0.077ms
+  hnswlib    ef=  24 recall=0.8666 qps=   38,328 p50=0.095ms
+  hnswlib    ef=  32 recall=0.9045 qps=   30,313 p50=0.125ms
+  hnswlib    ef=  48 recall=0.9436 qps=   26,437 p50=0.173ms
+  hnswlib    ef=  64 recall=0.9634 qps=   20,367 p50=0.234ms
+  hnswlib    ef=  96 recall=0.9815 qps=   15,118 p50=0.318ms
+  hnswlib    ef= 128 recall=0.9893 qps=   10,978 p50=0.575ms
+  hnswlib    ef= 192 recall=0.9952 qps=    6,262 p50=0.681ms
+  hnswlib    ef= 256 recall=0.9973 qps=    5,265 p50=0.676ms
+  hnswlib    ef= 384 recall=0.9986 qps=    4,381 p50=0.977ms
+  hnswlib    ef= 512 recall=0.9990 qps=    3,496 p50=1.240ms
+faiss flat: 367 qps
+faiss hnsw build 128.6s
+  faiss_hnsw ef=  10 recall=0.7157 qps=   74,168 p50=0.081ms
+  faiss_hnsw ef=  16 recall=0.8075 qps=   59,103 p50=0.079ms
+  faiss_hnsw ef=  24 recall=0.8735 qps=   40,225 p50=0.093ms
+  faiss_hnsw ef=  32 recall=0.9108 qps=   30,624 p50=0.165ms
+  faiss_hnsw ef=  48 recall=0.9485 qps=   26,123 p50=0.154ms
+  faiss_hnsw ef=  64 recall=0.9675 qps=   17,393 p50=0.265ms
+  faiss_hnsw ef=  96 recall=0.9835 qps=   13,670 p50=0.297ms
+  faiss_hnsw ef= 128 recall=0.9904 qps=    9,427 p50=0.395ms
+  faiss_hnsw ef= 192 recall=0.9954 qps=    7,958 p50=0.581ms
+  faiss_hnsw ef= 256 recall=0.9973 qps=    6,142 p50=0.745ms
+  faiss_hnsw ef= 384 recall=0.9987 qps=    4,044 p50=1.078ms
+  faiss_hnsw ef= 512 recall=0.9990 qps=    3,165 p50=1.397ms
+wrote results/sift1m.json

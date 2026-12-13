@@ -7,15 +7,47 @@ TPAMI 2018), the approximate nearest-neighbour index inside most vector database
 in about 1,000 lines of Python + Numba (plus a 200-line readable reference). No C++,
 no wrappers around an existing library.
 
-**Headline (SIFT1M, 1,000,000 × 128-d, 4 vCPU cloud VM):** 96.2% recall@10 at
-**26,100 queries/s**, which is **71× faster than exact search with faiss' BLAS brute
-force** (367 QPS) and **270× faster than NumPy brute force** (96 QPS). On the same
-machine, the same parameters give the same recall/speed curve as hnswlib and faiss
-HNSW (C++).
+**Headline (SIFT1M, 1,000,000 × 128-d, 4-vCPU cloud VM):** 96.3% recall@10 at
+**23,900 queries/s**, **65× faster than exact search with faiss' BLAS brute force**
+(367 QPS) and 250× faster than NumPy brute force (96 QPS). The index builds in 130 s
+on 4 threads. On the same machine with the same parameters, hnswlib and faiss HNSW
+(both C++) land on the same recall/speed curve.
 
-![SIFT1M recall vs QPS](docs/recall_qps_sift1m_serialbuild.png)
+![SIFT1M recall vs QPS](docs/recall_qps_sift1m.png)
 
-<!-- RESULTS_TABLE -->
+### Results
+
+SIFT1M (L2) and GloVe-100 (cosine, first 1M vectors), M=16, efConstruction=200,
+10,000 queries, 4 threads, same VM. QPS = batch throughput; latency = one query at a
+time on one thread (median). Full sweeps in `results/`.
+
+| SIFT1M | build | ef | recall@10 | QPS | latency p50 |
+|---|---|---|---|---|---|
+| **minihnsw** (parallel build) | 130 s | 64 | 0.963 | 23,857 | 0.20 ms |
+| minihnsw (serial build) | 426 s (1 thread) | 64 | 0.962 | 26,104 | 0.20 ms |
+| hnswlib 0.8.0 | 140 s | 64 | 0.963 | 20,367 | 0.23 ms |
+| faiss 1.16.1 HNSWFlat | 129 s | 64 | 0.968 | 17,393 | 0.27 ms |
+| faiss IndexFlatL2 (exact) | - | - | 0.999* | 367 | - |
+| NumPy brute force (exact) | - | - | 0.999* | 96 | 30 ms |
+
+| GloVe-100, 1M | build | ef | recall@10 | QPS |
+|---|---|---|---|---|
+| **minihnsw** | 158 s | 512 | 0.929 | 2,937 |
+| hnswlib | 154 s | 512 | 0.929 | 3,280 |
+| faiss HNSWFlat | 158 s | 512 | 0.925 | 2,491 |
+| faiss IndexFlatIP (exact) | - | - | 1.000 | 474 |
+
+\* Exact search in float32 disagrees with the dataset's published ground truth on
+0.07% of neighbours (ties and rounding at the 10th place). For GloVe the ground
+truth of the 1M subset is computed with NumPy.
+
+![GloVe recall vs QPS](docs/recall_qps_glove1m.png)
+
+A note on "faster than C++": the pip wheels of hnswlib and faiss are generic builds,
+while Numba compiles for the exact CPU it runs on, and the QPS differences between the
+three are within run-to-run noise on a shared cloud VM. The claim this table supports
+is "same curve as the reference implementations", not "beats them".
+
 
 ## Why I built it
 

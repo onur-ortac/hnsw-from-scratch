@@ -1,0 +1,60 @@
+data (1000000, 100) queries (10000, 100) metric cosine
+brute numpy: 169 qps batch, 21.55 ms/query single
+  inserted    56,755/1,000,000     10.0s  5,673/s
+  inserted   124,657/1,000,000     20.0s  6,221/s
+  inserted   186,139/1,000,000     30.1s  6,187/s
+  inserted   249,104/1,000,000     40.1s  6,211/s
+  inserted   301,725/1,000,000     50.1s  6,021/s
+  inserted   351,162/1,000,000     60.2s  5,836/s
+  inserted   415,287/1,000,000     70.2s  5,912/s
+  inserted   481,420/1,000,000     80.3s  5,994/s
+  inserted   550,350/1,000,000     90.4s  6,088/s
+  inserted   627,891/1,000,000    100.5s  6,249/s
+  inserted   700,795/1,000,000    110.6s  6,338/s
+  inserted   771,315/1,000,000    120.7s  6,390/s
+  inserted   838,812/1,000,000    130.8s  6,414/s
+  inserted   903,154/1,000,000    140.9s  6,409/s
+  inserted   966,622/1,000,000    151.0s  6,401/s
+  inserted 1,000,000/1,000,000    157.0s  6,368/s
+minihnsw build 157.8s  {'n': 1000000, 'dim': 100, 'metric': 'cosine', 'M': 16, 'ef_construction': 200, 'max_level': 5, 'nodes_per_level': [1000000, 62675, 4005, 270, 15, 1], 'mean_degree_l0': 23.032593, 'graph_bytes': 144553688, 'vector_bytes': 400000000}
+  minihnsw   ef=  10 recall=0.4787 qps=   67,018 p50=0.070ms
+  minihnsw   ef=  16 recall=0.5636 qps=   50,848 p50=0.119ms
+  minihnsw   ef=  24 recall=0.6321 qps=   37,196 p50=0.182ms
+  minihnsw   ef=  32 recall=0.6770 qps=   35,957 p50=0.129ms
+  minihnsw   ef=  48 recall=0.7308 qps=   21,267 p50=0.167ms
+  minihnsw   ef=  64 recall=0.7665 qps=   17,234 p50=0.337ms
+  minihnsw   ef=  96 recall=0.8084 qps=   12,990 p50=0.446ms
+  minihnsw   ef= 128 recall=0.8359 qps=    9,975 p50=0.457ms
+  minihnsw   ef= 192 recall=0.8669 qps=    7,985 p50=0.524ms
+  minihnsw   ef= 256 recall=0.8873 qps=    4,993 p50=1.104ms
+  minihnsw   ef= 384 recall=0.9128 qps=    3,713 p50=1.049ms
+  minihnsw   ef= 512 recall=0.9288 qps=    2,937 p50=1.439ms
+hnswlib build 154.1s (4 threads)
+  hnswlib    ef=  10 recall=0.4723 qps=   84,334 p50=0.051ms
+  hnswlib    ef=  16 recall=0.5599 qps=   55,452 p50=0.077ms
+  hnswlib    ef=  24 recall=0.6272 qps=   42,484 p50=0.104ms
+  hnswlib    ef=  32 recall=0.6731 qps=   34,304 p50=0.119ms
+  hnswlib    ef=  48 recall=0.7295 qps=   24,015 p50=0.196ms
+  hnswlib    ef=  64 recall=0.7650 qps=   19,516 p50=0.187ms
+  hnswlib    ef=  96 recall=0.8079 qps=   13,352 p50=0.276ms
+  hnswlib    ef= 128 recall=0.8354 qps=   10,477 p50=0.378ms
+  hnswlib    ef= 192 recall=0.8668 qps=    7,133 p50=0.511ms
+  hnswlib    ef= 256 recall=0.8868 qps=    5,342 p50=0.736ms
+  hnswlib    ef= 384 recall=0.9132 qps=    4,026 p50=0.973ms
+  hnswlib    ef= 512 recall=0.9289 qps=    3,280 p50=1.271ms
+faiss flat: 474 qps
+faiss hnsw build 158.0s
+  faiss_hnsw ef=  10 recall=0.4826 qps=   58,138 p50=0.088ms
+  faiss_hnsw ef=  16 recall=0.5687 qps=   51,749 p50=0.094ms
+  faiss_hnsw ef=  24 recall=0.6385 qps=   30,034 p50=0.097ms
+  faiss_hnsw ef=  32 recall=0.6807 qps=   26,133 p50=0.152ms
+  faiss_hnsw ef=  48 recall=0.7340 qps=   20,345 p50=0.199ms
+  faiss_hnsw ef=  64 recall=0.7688 qps=   16,109 p50=0.290ms
+  faiss_hnsw ef=  96 recall=0.8110 qps=   11,084 p50=0.423ms
+  faiss_hnsw ef= 128 recall=0.8354 qps=    9,331 p50=0.415ms
+  faiss_hnsw ef= 192 recall=0.8662 qps=    6,646 p50=0.757ms
+  faiss_hnsw ef= 256 recall=0.8856 qps=    4,329 p50=0.809ms
+  faiss_hnsw ef= 384 recall=0.9099 qps=    2,804 p50=1.519ms
+  faiss_hnsw ef= 512 recall=0.9249 qps=    2,491 p50=1.800ms
+wrote results/glove1m.json
+QUEUE_DONE

@@ -1,0 +1,31 @@
+data (1000000, 128) queries (10000, 128) metric l2
+numpy brute-force recall vs file gt: 0.9993
+brute numpy: 95 qps batch, 30.34 ms/query single
+  inserted     6,330/1,000,000     10.0s  632/s
+  inserted    20,646/1,000,000     20.0s  1,031/s
+  inserted   156,792/1,000,000     30.0s  5,221/s
+  inserted   265,007/1,000,000     40.1s  6,616/s
+  inserted   356,816/1,000,000     50.1s  7,125/s
+  inserted   441,806/1,000,000     60.1s  7,348/s
+  inserted   525,643/1,000,000     70.2s  7,491/s
+  inserted   622,895/1,000,000     80.3s  7,757/s
+  inserted   703,600/1,000,000     90.5s  7,776/s
+  inserted   772,857/1,000,000    100.6s  7,682/s
+  inserted   842,169/1,000,000    110.7s  7,605/s
+  inserted   917,702/1,000,000    120.8s  7,600/s
+  inserted   984,156/1,000,000    131.0s  7,515/s
+  inserted 1,000,000/1,000,000    133.2s  7,507/s
+minihnsw build 133.5s  {'n': 1000000, 'dim': 128, 'metric': 'l2', 'M': 16, 'ef_construction': 200, 'max_level': 5, 'nodes_per_level': [1000000, 62675, 4005, 270, 15, 1], 'mean_degree_l0': 20.811932, 'graph_bytes': 144553688, 'vector_bytes': 512000000}
+  minihnsw   ef=  10 recall=0.6740 qps=   73,936 p50=0.054ms
+  minihnsw   ef=  16 recall=0.7719 qps=   56,293 p50=0.109ms
+  minihnsw   ef=  24 recall=0.8400 qps=   42,616 p50=0.144ms
+  minihnsw   ef=  32 recall=0.8813 qps=   35,517 p50=0.115ms
+  minihnsw   ef=  48 recall=0.9279 qps=   22,968 p50=0.237ms
+  minihnsw   ef=  64 recall=0.9516 qps=   17,949 p50=0.320ms
+  minihnsw   ef=  96 recall=0.9745 qps=   14,168 p50=0.395ms
+  minihnsw   ef= 128 recall=0.9845 qps=   10,736 p50=0.547ms
+  minihnsw   ef= 192 recall=0.9927 qps=    8,024 p50=0.544ms
+  minihnsw   ef= 256 recall=0.9958 qps=    6,185 p50=0.814ms
+  minihnsw   ef= 384 recall=0.9980 qps=    4,226 p50=0.938ms
+  minihnsw   ef= 512 recall=0.9987 qps=    3,661 p50=1.135ms
+wrote results/sift1m_parallel_build.json
