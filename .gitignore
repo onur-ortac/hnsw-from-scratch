@@ -8,3 +8,4 @@ results/raw/
 *.hdf5
 build/
 dist/
+.ruff_cache/
