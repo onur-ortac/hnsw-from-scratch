@@ -188,7 +188,10 @@ class HNSWIndex:
         # would dominate single-query latency on a 1M index.
         v = getattr(self, "_qscratch", None)
         if v is None or v[0].shape[0] < nt or v[0].shape[1] < max(self.n, 1):
-            v = (np.zeros((numba.get_num_threads(), max(self.n, 1)), np.uint32), np.zeros(numba.get_num_threads(), np.uint32))
+            v = (
+                np.zeros((numba.get_num_threads(), max(self.n, 1)), np.uint32),
+                np.zeros(numba.get_num_threads(), np.uint32),
+            )
             self._qscratch = v
         visited, tags = v
         ids, d = K.knn_batch(
@@ -241,7 +244,13 @@ class HNSWIndex:
             "max_level": int(self.state[1]),
             "nodes_per_level": [int((lv >= l).sum()) for l in range(int(lv.max()) + 1)] if n else [],
             "mean_degree_l0": float(deg0.mean()) if n else 0.0,
-            "graph_bytes": int(self.links0.nbytes + self.cnt0.nbytes + self.linksU.nbytes + self.cntU.nbytes + self.upper_off.nbytes),
+            "graph_bytes": int(
+                self.links0.nbytes
+                + self.cnt0.nbytes
+                + self.linksU.nbytes
+                + self.cntU.nbytes
+                + self.upper_off.nbytes
+            ),
             "vector_bytes": int(self.X.nbytes),
         }
 
