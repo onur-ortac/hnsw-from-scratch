@@ -67,6 +67,7 @@ def main():
     ap.add_argument("--threads", type=int, default=os.cpu_count())
     ap.add_argument("--libs", default="minihnsw,brute,hnswlib,faiss")
     ap.add_argument("--quantize", default=None)
+    ap.add_argument("--rerank-k", type=int, default=0, help="re-rank this many candidates with float vectors")
     ap.add_argument("--save-index", default=None)
     ap.add_argument("--load-index", default=None)
     ap.add_argument("--out", required=True)
@@ -134,13 +135,15 @@ def main():
         print(f"minihnsw build {build_s:.1f}s  {h.stats()}", flush=True)
         state = {"ef": 10}
 
+        rr = {"rerank": X, "rerank_k": a.rerank_k} if a.rerank_k else {}
+
         def one(q):
             numba.set_num_threads(1)
-            h.knn_query(q[None], 10, ef=state["ef"])
+            h.knn_query(q[None], 10, ef=state["ef"], **rr)
 
         def batch(Qb):
             numba.set_num_threads(a.threads)
-            return h.knn_query(Qb, 10, ef=state["ef"])[0]
+            return h.knn_query(Qb, 10, ef=state["ef"], **rr)[0]
 
         sweep("minihnsw", lambda ef: state.update(ef=ef), batch, one, build_s, {"stats": h.stats()})
         numba.set_num_threads(a.threads)

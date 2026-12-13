@@ -236,8 +236,16 @@ class HNSWIndex:
                 print(f"  inserted {i - start:>9,}/{m:,}  {dt:7.1f}s  {(i - start) / dt:,.0f}/s", flush=True)
 
     # ------------------------------------------------------------------ search
-    def knn_query(self, Q, k: int = 10, ef: int | None = None, filter=None, brute_force_below: float = 0.02):
+    def knn_query(
+        self, Q, k: int = 10, ef: int | None = None, filter=None, brute_force_below: float = 0.02,
+        rerank=None, rerank_k: int | None = None,
+    ):  # fmt: skip
         """Return (labels, distances), each (n_queries, k), nearest first.
+
+        ``rerank``: full-precision vectors in insertion order (an array or ``np.memmap``,
+        so they can stay on disk). The graph search returns ``rerank_k`` candidates
+        (default 4k, at most ef) and they are re-sorted by exact distance. Meant for
+        ``quantize="int8"`` indexes.
 
         ``filter``: optional boolean mask over *labels* order of insertion, or a set /
         array of allowed labels. If fewer than ``brute_force_below`` of the points are
@@ -249,6 +257,7 @@ class HNSWIndex:
         Qk = Q / np.float32(self.scale) if self.quantize else Q  # query into code space
         ef = self.ef if ef is None else int(ef)
         k = int(k)
+        ks = k if rerank is None else max(k, min(rerank_k or 4 * k, max(ef, k)))
         if k < 1:
             raise ValueError("k must be >= 1")
         allowed = np.empty(0, np.uint8)
@@ -276,14 +285,33 @@ class HNSWIndex:
             self._qscratch = v
         visited, tags = v
         ids, d, nd = K.knn_batch(
-            self.X, self.n, Qk, k, ef, _METRICS[self.metric], self._G,
+            self.X, self.n, Qk, ks, ef, _METRICS[self.metric], self._G,
             int(self.state[0]), int(self.state[1]), visited, tags, max(self.n, 1), allowed,
         )  # fmt: skip
         self.last_query_distance_evals = nd
         if self.quantize:  # back from code-space distances to real ones
             s2 = np.float32(self.scale**2)
             d = d * s2 if self.metric == "l2" else 1.0 - s2 * (1.0 - d)
+        if rerank is not None:
+            ids, d = self._rerank(Q, ids, rerank, k)
         return self._to_labels(ids), d
+
+    def _rerank(self, Q, ids, R, k):
+        out_i = np.full((Q.shape[0], k), -1, np.int64)
+        out_d = np.full((Q.shape[0], k), np.inf, np.float32)
+        for r in range(Q.shape[0]):
+            c = ids[r][ids[r] >= 0]
+            if c.size == 0:
+                continue
+            V = np.asarray(R[np.sort(c)], np.float32)  # sorted reads are kinder to a memmap
+            c = np.sort(c)
+            if self.metric == "cosine":
+                V = _normalise(V)
+            dd = pairwise_distances(Q[r : r + 1], V, self.metric)[0]
+            o = np.argsort(dd)[:k]
+            out_i[r, : o.size] = c[o]
+            out_d[r, : o.size] = dd[o]
+        return out_i, out_d
 
     def mark_deleted(self, labels) -> int:
         """Tombstone the given labels: they stay in the graph (so it stays connected)

@@ -306,6 +306,10 @@ def test_int8_quantization(tmp_path, data, metric):
     h.save(tmp_path / "q.npz")
     g = HNSWIndex.load(tmp_path / "q.npz")
     np.testing.assert_array_equal(g.knn_query(Q, 10, ef=100)[0], ids)
+    # re-ranking with the float vectors recovers the quantisation loss
+    ids_r, d_r = h.knn_query(Q, 10, ef=100, rerank=X, rerank_k=40)
+    assert recall_at_k(ids_r, gt) > recall_at_k(ids, gt)
+    np.testing.assert_allclose(d_r[:, 0], gd[:, 0], rtol=1e-3, atol=1e-3)
     # the exact-subset fallback dequantises too
     ids2, _ = h.knn_query(Q, 5, filter=np.arange(30))
     assert set(ids2.ravel()) <= set(range(30))
