@@ -90,7 +90,50 @@ index.save("index.npz"); index = HNSWIndex.load("index.npz")
 
 <!-- RADAR -->
 
-<!-- FAILED -->
+## What failed, and what I learned from it
+
+1. **Parallel writes that silently vanished.** The first parallel build put the
+   per-node insert code directly inside a Numba `prange` loop. Tests passed on the
+   serial path, but recall of the parallel build collapsed to 2-8%: every write into
+   the adjacency arrays made inside the loop body was lost, so new nodes had no
+   edges. Same code, moved into a separate (non-parallel) `@njit` function called
+   from the `prange` body, works. I never pinned down which compiler pass causes it;
+   the lesson was to test the parallel path against the serial one, which is now a
+   test (`test_parallel_build_*`).
+2. **The parallel build costs recall unless batch members can see each other.**
+   Batched insertion means nodes in the same batch never find each other through
+   the graph. With 2,000-node batches on SIFT1M, recall at ef=64 fell from 0.962
+   (serial build) to 0.952, and throughput at equal ef dropped too. Adding each
+   member's exact in-batch nearest neighbours to its candidate list (a small
+   B × B brute force per batch) fixes most of it; numbers in the table above.
+3. **95% recall is not a property of the algorithm, it is a property of the data.**
+   With the same M=16 that gives 96% on SIFT at ef=64, GloVe-100 needs ef=512 to reach
+   93% (hnswlib and faiss land at the same place, so this is the dataset, not a bug).
+   Word vectors have high intrinsic dimension and hub points; it takes a denser graph
+   (M=48) to get there. My first unit-test dataset (isotropic Gaussian blobs in 24-d)
+   had the same problem: 93% recall for both minihnsw and hnswlib, until I switched to
+   data with low intrinsic dimension, which is what real embeddings look like.
+4. **Filtered search degrades exactly when you need it.** A filter that keeps 2% of
+   the points makes the walk traverse most of the graph before it collects `ef`
+   allowed results, and the stopping rule cannot kick in. The fix is the one vector
+   databases use: below a selectivity threshold, scan the allowed subset exactly.
+   For Radar (one report ≈ 2% of the corpus) the exact path is the right one, and the
+   study below measures both.
+5. **Maximum inner product is harder than cosine/L2.** Without normalisation, inner
+   product is not a metric (a vector is not its own nearest neighbour; long vectors
+   are everyone's neighbour). Same index, same data: 95% recall instead of 98%.
+6. **Duplicates prune each other.** The heuristic drops a candidate that is as close to
+   an already-kept neighbour as to the query; exact duplicates are at distance 0 from
+   each other, so only one copy gets linked. Search still returns them (test
+   `test_duplicate_vectors`), but heavy duplication thins the graph.
+7. **"Brute force" is not one number.** My first NumPy baseline did 96 queries/s on
+   SIFT1M because `argpartition` over 1M distances per query dominates, while faiss'
+   flat index does 367/s. A speedup claim against the weak baseline would be 270×;
+   against the strong one it is 71×. The README leads with the honest one.
+8. **Single-query latency pays Python overhead.** At small `ef` the Python wrapper
+   (argument checks, dispatch into Numba) is a visible share of a 50-µs query. Batch
+   queries amortise it; a C++ library does not have it.
+
 
 ## Reproduce
 
