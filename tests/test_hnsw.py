@@ -1,5 +1,6 @@
 from collections import deque
 
+import numba
 import numpy as np
 import pytest
 
@@ -90,7 +91,7 @@ def test_kernels_reproduce_reference_graph():
         r = ReferenceHNSW(12, M=6, ef_construction=48, metric=metric, seed=9)
         r.add_items(X)
         h = HNSWIndex(12, metric, M=6, ef_construction=48, seed=9)
-        h.add_items(X)
+        h.add_items(X, parallel=False)
         assert list(h.levels) == r.levels
         assert int(h.state[0]) == r.entry
         for lvl in range(r.max_level + 1):
@@ -239,3 +240,32 @@ def test_duplicate_vectors():
     h.add_items(X)
     _, d = h.knn_query(X[::20], 20, ef=200)
     assert np.isclose(d, 0, atol=1e-4).mean() > 0.95
+
+
+# ----------------------------------------------------------------- parallel build
+needs_threads = pytest.mark.skipif(numba.config.NUMBA_NUM_THREADS < 2, reason="needs >= 2 Numba threads")
+
+
+@needs_threads
+def test_parallel_build_recall_and_invariants(data):
+    X, Q = data
+    gt, _ = exact(X, Q, 10, "l2")
+    h = HNSWIndex(X.shape[1], M=12, ef_construction=100)
+    h.add_items(X, parallel=True, serial_prefix=500, batch_frac=0.02)
+    assert recall_at_k(h.knn_query(Q, 10, ef=100)[0], gt) > 0.97
+    for i in range(len(h)):
+        nb = h.neighbors(i)
+        assert len(nb) <= h.M0 and i not in nb and len(set(nb.tolist())) == len(nb)
+
+
+@needs_threads
+def test_parallel_build_independent_of_thread_count(data):
+    X, _ = data
+    graphs = []
+    for nt in (2, numba.config.NUMBA_NUM_THREADS):
+        numba.set_num_threads(nt)
+        h = HNSWIndex(X.shape[1], M=8, ef_construction=48)
+        h.add_items(X[:3000], parallel=True, serial_prefix=300, batch_frac=0.05)
+        graphs.append(h.links0.copy())
+    numba.set_num_threads(numba.config.NUMBA_NUM_THREADS)
+    np.testing.assert_array_equal(graphs[0], graphs[1])

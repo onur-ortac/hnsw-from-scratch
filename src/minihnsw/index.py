@@ -132,8 +132,24 @@ class HNSWIndex:
         )
 
     # ------------------------------------------------------------------ build
-    def add_items(self, X, labels=None, batch: int = 20_000, verbose: bool = False) -> None:
-        """Insert vectors. ``labels`` are your own int ids (default: 0..n-1 in insertion order)."""
+    def add_items(
+        self,
+        X,
+        labels=None,
+        parallel: bool = True,
+        batch_frac: float = 0.002,
+        max_batch: int = 4096,
+        serial_prefix: int = 2000,
+        verbose: bool = False,
+    ) -> None:
+        """Insert vectors. ``labels`` are your own int ids (default: 0..n-1 in insertion order).
+
+        ``parallel=True`` inserts in batches of at most ``batch_frac * len(self)`` (capped at
+        ``max_batch``) whose members search the graph concurrently; the first
+        ``serial_prefix`` nodes and any node that would become the new entry point are
+        inserted one by one. ``parallel=False`` is the textbook one-at-a-time insert and
+        builds exactly the same graph as ``ReferenceHNSW``.
+        """
         X = self._prep(X)
         m = X.shape[0]
         if m == 0:
@@ -144,22 +160,58 @@ class HNSWIndex:
         if labels.shape != (m,):
             raise ValueError("labels must have one entry per vector")
         start = self.n
+        end = start + m
         self._grow(m)
         self.X = np.ascontiguousarray(np.concatenate([self.X, X]))
         self.labels = np.concatenate([self.labels, labels])
         self._label_to_id = None
-        scr = self._scratch(self.X.shape[0])
-        t0 = time.perf_counter()
-        for s in range(start, start + m, batch):
-            e = min(start + m, s + batch)
+        self._qscratch = None
+        cap = self.X.shape[0]
+        metric = _METRICS[self.metric]
+        scr = self._scratch(cap)
+        nt = numba.get_num_threads()
+        par = parallel and nt > 1
+        if par:
+            pvis = np.zeros((nt, cap), np.uint32)
+            ptags = np.zeros(nt, np.uint32)
+
+        def serial(s, e):
             K.build_range(
                 s, e, self.X, self.levels, self._G, self.state, self.M, self.M0,
-                self.ef_construction, _METRICS[self.metric], self.heuristic, self.keep_pruned, scr,
+                self.ef_construction, metric, self.heuristic, self.keep_pruned, scr,
             )  # fmt: skip
+
+        t0 = time.perf_counter()
+        last = 0.0
+        i = start
+        while i < end:
+            if not par or i < serial_prefix:
+                e = min(end, i + 20_000) if not par else min(end, serial_prefix)
+                serial(i, e)
+            else:
+                b = int(min(max_batch, max(1, batch_frac * i)))
+                e = min(end, i + b)
+                nodes = np.arange(i, e, dtype=np.int32)
+                high = self.levels[i:e] > self.state[1]
+                for node in nodes[high]:  # would-be entry points go first, one by one
+                    serial(int(node), int(node) + 1)
+                rest = nodes[~high]
+                if rest.size:
+                    entry, maxl = int(self.state[0]), int(self.state[1])
+                    K.batch_connect(
+                        rest, self.X, self.levels, *self._G, entry, maxl, self.M,
+                        self.ef_construction, metric, self.heuristic, self.keep_pruned, pvis, ptags, cap,
+                    )  # fmt: skip
+                    K.batch_backlink(
+                        rest, self.X, self.levels, *self._G, maxl, self.M, self.M0,
+                        metric, self.heuristic, self.keep_pruned,
+                    )  # fmt: skip
+            i = e
             self.n = e
-            if verbose:
-                dt = time.perf_counter() - t0
-                print(f"  inserted {e - start:>9,}/{m:,}  {dt:7.1f}s  {(e - start) / dt:,.0f}/s", flush=True)
+            dt = time.perf_counter() - t0
+            if verbose and (dt - last > 10 or i == end):
+                last = dt
+                print(f"  inserted {i - start:>9,}/{m:,}  {dt:7.1f}s  {(i - start) / dt:,.0f}/s", flush=True)
 
     # ------------------------------------------------------------------ search
     def knn_query(self, Q, k: int = 10, ef: int | None = None, filter=None, brute_force_below: float = 0.02):
@@ -323,6 +375,7 @@ class BruteForceIndex:
             labels = np.arange(len(self), len(self) + X.shape[0])
         self.X = np.concatenate([self.X, X])
         self.labels = np.concatenate([self.labels, np.asarray(labels, np.int64)])
+        self._xx = (self.X * self.X).sum(1) if self.metric == "l2" else None
 
     def knn_query(self, Q, k: int = 10, block: int = 256):
         Q = _as_matrix(Q, self.dim)
@@ -334,7 +387,7 @@ class BruteForceIndex:
         dist = np.full((Q.shape[0], k), np.inf, np.float32)
         if k_eff == 0:
             return ids, dist
-        xx = (self.X * self.X).sum(1) if self.metric == "l2" else None
+        xx = self._xx
         for s in range(0, Q.shape[0], block):
             q = Q[s : s + block]
             if self.metric == "l2":

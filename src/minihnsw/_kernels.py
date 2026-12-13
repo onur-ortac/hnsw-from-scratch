@@ -349,3 +349,208 @@ def brute_force_l2(X, Q, k):
             out_i[qi, j] = idx[o[j]]
             out_d[qi, j] = d[idx[o[j]]]
     return out_i, out_d
+
+
+# --------------------------------------------------------------------- parallel build
+@njit(fastmath=True, cache=True)
+def connect_node(
+    node,
+    X,
+    levels,
+    G,
+    entry,
+    maxl,
+    M,
+    efc,
+    metric,
+    heuristic,
+    keep_pruned,
+    vis,
+    tags,
+    t,
+    cd,
+    ci,
+    rd,
+    ri,
+    wd,
+    wi,
+    ep,
+    sel,
+):
+    """Search the graph for ``node`` and write its own neighbour lists (no back-links)."""
+    no_filter = np.empty(0, np.uint8)
+    q = X[node]
+    lvl = levels[node]
+    ep[0] = greedy_descent(X, q, entry, maxl, lvl, metric, G)
+    n_ep = 1
+    for lc in range(min(lvl, maxl), -1, -1):
+        tag = next_tag(vis, tags, t)
+        nr = search_layer(X, q, ep, n_ep, efc, lc, metric, G, vis, tag, cd, ci, rd, ri, no_filter)
+        sorted_results(rd, ri, nr, wd, wi)
+        if heuristic:
+            ns = select_heuristic(X, wd, wi, nr, M, metric, sel, keep_pruned)
+        else:
+            ns = select_simple(wd, wi, nr, M, sel)
+        lk, _ = get_links(G, node, lc)
+        for s in range(ns):
+            lk[s] = sel[s]
+        set_count(G, node, lc, ns)
+        for j in range(nr):
+            ep[j] = wi[j]
+        n_ep = nr
+
+
+@njit(parallel=True, cache=True)
+def batch_connect(
+    nodes,
+    X,
+    levels,
+    links0,
+    cnt0,
+    upper_off,
+    linksU,
+    cntU,
+    entry,
+    maxl,
+    M,
+    efc,
+    metric,
+    heuristic,
+    keep_pruned,
+    visited,
+    tags,
+    cap,
+):
+    """Phase 1 of a batched insert, in parallel: every node in ``nodes`` searches the
+    *current* graph and picks its own neighbours. Nothing points at the new nodes yet,
+    so no search can reach them, and each thread only writes its own node's rows: no
+    locks are needed. The price is that nodes in the same batch never see each other
+    (they only meet later through back-links), which is why batches stay small
+    relative to the index.
+
+    The per-node work lives in a separate non-parallel function on purpose: written
+    inline in the prange body, Numba's parfor pass silently dropped the writes into the
+    adjacency arrays (recall collapsed to that of the serial prefix).
+    """
+    G = (links0, cnt0, upper_off, linksU, cntU)
+    nb = nodes.shape[0]
+    nt = visited.shape[0]
+    chunk = (nb + nt - 1) // nt
+    for t in prange(nt):
+        cd = np.empty(cap, np.float32)
+        ci = np.empty(cap, np.int32)
+        rd = np.empty(efc + 1, np.float32)
+        ri = np.empty(efc + 1, np.int32)
+        wd = np.empty(efc + 1, np.float32)
+        wi = np.empty(efc + 1, np.int32)
+        ep = np.empty(efc + 1, np.int32)
+        sel = np.empty(M + 1, np.int32)
+        for b in range(t * chunk, min(nb, (t + 1) * chunk)):
+            connect_node(
+                nodes[b],
+                X,
+                levels,
+                G,
+                entry,
+                maxl,
+                M,
+                efc,
+                metric,
+                heuristic,
+                keep_pruned,
+                visited[t],
+                tags,
+                t,
+                cd,
+                ci,
+                rd,
+                ri,
+                wd,
+                wi,
+                ep,
+                sel,
+            )
+
+
+@njit(parallel=True, cache=True)
+def batch_backlink(
+    nodes, X, levels, links0, cnt0, upper_off, linksU, cntU, maxl, M, M0, metric, heuristic, keep_pruned
+):
+    """Phase 2: add the reverse edges. Edges are grouped by (level, target) and each
+    group is handled by one thread, which appends the new sources to the target's list
+    and, if it overflows, re-runs the heuristic once over old + new neighbours. Targets
+    are disjoint across groups, so again no locks. Stable sort keeps the result
+    independent of the thread count."""
+    G = (links0, cnt0, upper_off, linksU, cntU)
+    nb = nodes.shape[0]
+    n_pairs = 0
+    for b in range(nb):
+        node = nodes[b]
+        for lc in range(min(levels[node], maxl) + 1):
+            _, c = get_links(G, node, lc)
+            n_pairs += c
+    key = np.empty(n_pairs, np.int64)
+    src = np.empty(n_pairs, np.int32)
+    p = 0
+    N = np.int64(X.shape[0])
+    for b in range(nb):
+        node = nodes[b]
+        for lc in range(min(levels[node], maxl) + 1):
+            lk, c = get_links(G, node, lc)
+            for j in range(c):
+                key[p] = lc * N + lk[j]
+                src[p] = node
+                p += 1
+    order = np.argsort(key, kind="mergesort")
+    key = key[order]
+    src = src[order]
+    # group boundaries
+    n_groups = 0
+    for i in range(n_pairs):
+        if i == 0 or key[i] != key[i - 1]:
+            n_groups += 1
+    starts = np.empty(n_groups + 1, np.int64)
+    g = 0
+    for i in range(n_pairs):
+        if i == 0 or key[i] != key[i - 1]:
+            starts[g] = i
+            g += 1
+    starts[n_groups] = n_pairs
+
+    for gi in prange(n_groups):
+        backlink_group(
+            key[starts[gi]], src[starts[gi] : starts[gi + 1]], N, X, G, M, M0, metric, heuristic, keep_pruned
+        )
+
+
+@njit(fastmath=True, cache=True)
+def backlink_group(k, srcs, N, X, G, M, M0, metric, heuristic, keep_pruned):
+    """Append ``srcs`` to the list of target node e on level lc (encoded in k); if the
+    list overflows, re-select it with the heuristic over old + new neighbours."""
+    lc = k // N
+    e = np.int32(k - lc * N)
+    mmax = M0 if lc == 0 else M
+    lk_e, cnt_e = get_links(G, e, lc)
+    m = srcs.shape[0]
+    if cnt_e + m <= mmax:
+        for j in range(m):
+            lk_e[cnt_e + j] = srcs[j]
+        set_count(G, e, lc, cnt_e + m)
+        return
+    tot = cnt_e + m
+    td = np.empty(tot, np.float32)
+    ti = np.empty(tot, np.int32)
+    for j in range(cnt_e):
+        ti[j] = lk_e[j]
+    for j in range(m):
+        ti[cnt_e + j] = srcs[j]
+    for j in range(tot):
+        td[j] = dist_vec(X, ti[j], X[e], metric)
+    o = np.argsort(td, kind="mergesort")
+    sd = td[o]
+    si = ti[o]
+    if heuristic:
+        n2 = select_heuristic(X, sd, si, tot, mmax, metric, lk_e, keep_pruned)
+    else:
+        n2 = select_simple(sd, si, tot, mmax, lk_e)
+    set_count(G, e, lc, n2)
