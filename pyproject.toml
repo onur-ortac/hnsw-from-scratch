@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minihnsw"
+version = "0.1.0"
+description = "HNSW approximate nearest-neighbour search written from scratch in Python + Numba"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Onur Ortaç" }]
+dependencies = ["numpy>=1.24", "numba>=0.59"]
+
+[project.optional-dependencies]
+bench = ["h5py", "matplotlib", "hnswlib", "faiss-cpu"]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
