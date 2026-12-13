@@ -46,3 +46,19 @@ kısmını **recall@10** ile ölçüyoruz: gerçek 10 komşunun kaçını bulduk
 * `M`: düğüm başına bağlantı. Büyük M: daha iyi recall, daha çok bellek, daha yavaş inşa.
 * `ef_construction`: inşa sırasında aday sayısı. Grafın kalitesini belirler.
 * `ef`: sorgu sırasında aday sayısı. Recall-hız takasını sorgu anında ayarlar.
+
+## 6. Sonradan eklenenler
+* **Silme (`mark_deleted`)**: Düğüm graftan çıkarılmaz, sadece "silindi" işaretlenir.
+  Arama ondan geçmeye devam eder (graf kopmasın diye) ama sonuç olarak döndürmez.
+  Filtreli aramayla aynı mekanizma. Radar'da düzeltilmiş bir raporu yeniden indekslemek =
+  eski parçaları sil + yenilerini ekle.
+* **int8 kuantizasyon**: Her koordinat 8 bitlik bir tamsayıya çevrilir, x ≈ ölçek × kod.
+  Bellek 4 kat azalır (SIFT1M'de 512 MB → 128 MB). Bedeli: birbirine bir kuantizasyon
+  adımından yakın komşular ayırt edilemez, recall bir tavana takılır.
+* **Döndürme (rotation)**: Kuantizasyondan önce vektörler rastgele bir ortogonal matrisle
+  çarpılır. Ortogonal dönüşüm mesafeleri ve iç çarpımları değiştirmez, ama vektörün
+  "enerjisini" koordinatlara eşit dağıtır; böylece tek bir global ölçek daha az çözünürlük
+  harcar.
+* **Yeniden sıralama (rerank)**: Graf araması int8 kodlarla yapılır, en iyi 40 aday tam
+  hassasiyetli vektörlerle (diskte durabilir, `np.memmap`) yeniden sıralanır. Recall tavanı
+  tamamen kalkar.
