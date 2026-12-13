@@ -54,7 +54,7 @@ def recall_qps(res, out):
     ax.set_ylabel(f"queries per second ({res['threads']} threads, log)", color=TEXT)
     ax.set_title(f"{res['dataset']}: {res['n']:,} vectors, dim {res['dim']}, M={res['M']}, efC={res['ef_construction']}",
                  color=TEXT, fontsize=10.5, loc="left")  # fmt: skip
-    ax.legend(frameon=False, fontsize=9, loc="lower left", labelcolor=TEXT)
+    ax.legend(frameon=False, fontsize=9, loc="lower left", bbox_to_anchor=(0.0, 0.12), labelcolor=TEXT)
     ax.set_xlim(
         left=max(0.6, min(p["recall"] for r in res["runs"].values() for p in r["points"] if p["ef"]) - 0.02)
     )
