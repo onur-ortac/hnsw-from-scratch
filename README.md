@@ -8,9 +8,9 @@ in about 1,000 lines of Python + Numba (plus a 200-line readable reference). No 
 no wrappers around an existing library.
 
 **Headline (SIFT1M, 1,000,000 × 128-d, 4-vCPU cloud VM):** 96.3% recall@10 at
-**23,900 queries/s**, **65× faster than exact search with faiss' BLAS brute force**
-(367 QPS) and 250× faster than NumPy brute force (96 QPS). The index builds in 130 s
-on 4 threads. On the same machine with the same parameters, hnswlib and faiss HNSW
+**~24,000 queries/s**, **65× faster than exact search with faiss' BLAS brute force**
+(367 QPS) and 250× faster than NumPy brute force (96 QPS). The index builds in about
+two minutes on 4 threads, or in 128 MB instead of 512 MB with int8 storage. On the same machine with the same parameters, hnswlib and faiss HNSW
 (both C++) land on the same recall/speed curve.
 
 ![SIFT1M recall vs QPS](docs/recall_qps_sift1m.png)
@@ -161,23 +161,28 @@ query** (hardware-independent: no timing noise). Exact search on 200k points cos
 global scale (x ≈ scale × code), the graph search runs on the codes, and
 `knn_query(..., rerank=X_float, rerank_k=40)` optionally re-sorts the best 40
 candidates by exact distance using full-precision vectors that can stay on disk
-(`np.memmap`). SIFT1M, M=16, efC=200, ef=64:
+(`np.memmap`). SIFT1M, M=16, efC=200:
 
-| vectors in RAM | recall@10 at ef=64 | best recall (ef=512) | QPS at ef=64 |
-|---|---|---|---|
-| float32, 512 MB | 0.963 | 0.999 | 23,857 |
-| int8, **128 MB** | 0.942 | 0.972 | 16,494 |
-| int8 + re-rank 40 from float | 0.962 | 0.999 | 13,426 |
+| vectors in RAM | build | recall@10, ef=64 | best recall (ef=512) | QPS, ef=64 |
+|---|---|---|---|---|
+| float32, 512 MB | 107-130 s | 0.963 | 0.999 | 23,900-25,100 |
+| int8, **128 MB** | 91-95 s | 0.942 | 0.972 | 30,300 |
+| int8 + re-rank 40 from float | 91 s | 0.962 | 0.999 | 17,100 |
 
 * Quantisation noise puts a ceiling on recall (0.972 no matter how large `ef` gets):
   neighbours closer together than one quantisation step become indistinguishable.
   Re-ranking 40 candidates removes the ceiling completely.
-* On GloVe (cosine) the ceiling is lower (0.899 vs 0.929 at ef=512): one global scale
-  wastes resolution on dimensions with a small range. Per-dimension scales would fix
-  that and are the obvious next step.
-* int8 is slower here, not faster: the distance loop converts every code to float
-  and Numba does not vectorise it as well as the float32 loop. The win is memory, not
-  speed. The re-rank step is a Python loop over queries, which costs another ~20%.
+* int8 is also faster to build and search: a quarter of the bytes cross the memory
+  bus per distance. The re-rank step is a Python loop over queries and gives that back.
+* **Rotation.** Before quantising, vectors are multiplied by a random orthogonal
+  matrix (`rotate=True`, default). It changes no distance, but spreads each vector's
+  energy evenly over coordinates, so a single global scale wastes less resolution.
+  On GloVe (where a few coordinates carry outliers) it lifts the int8 ceiling from
+  0.899 to 0.911 (float: 0.929); on SIFT it changes nothing (0.972 → 0.973).
+  Per-dimension scales are the next step.
+* Timing noise is real on a shared cloud VM: the same int8 build measured 145 s in
+  one run and 95 s in another, and float builds ranged 107-130 s. Ranges above are
+  from repeated runs (raw logs in `results/logs/`); recall numbers are deterministic.
 
 ## Does it help a real RAG system? Greenwashing Radar, 51 real reports
 

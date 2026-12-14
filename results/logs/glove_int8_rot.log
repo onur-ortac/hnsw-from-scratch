@@ -1,0 +1,27 @@
+data (1000000, 100) queries (10000, 100) metric cosine
+brute numpy: 174 qps batch, 11.44 ms/query single
+  inserted   119,785/1,000,000     10.0s  11,960/s
+  inserted   226,345/1,000,000     20.0s  11,307/s
+  inserted   330,087/1,000,000     30.0s  10,987/s
+  inserted   430,485/1,000,000     40.1s  10,743/s
+  inserted   520,420/1,000,000     50.1s  10,381/s
+  inserted   610,578/1,000,000     60.2s  10,147/s
+  inserted   696,608/1,000,000     70.3s  9,915/s
+  inserted   780,614/1,000,000     80.4s  9,713/s
+  inserted   857,446/1,000,000     90.4s  9,487/s
+  inserted   930,624/1,000,000    100.5s  9,264/s
+  inserted 1,000,000/1,000,000    110.0s  9,089/s
+minihnsw build 111.3s  {'n': 1000000, 'dim': 100, 'metric': 'cosine', 'M': 16, 'ef_construction': 200, 'max_level': 5, 'nodes_per_level': [1000000, 62675, 4005, 270, 15, 1], 'mean_degree_l0': 23.308995, 'graph_bytes': 144553688, 'vector_bytes': 100000000}
+  minihnsw   ef=  10 recall=0.4797 qps=   58,499 p50=0.080ms
+  minihnsw   ef=  16 recall=0.5639 qps=   52,509 p50=0.101ms
+  minihnsw   ef=  24 recall=0.6310 qps=   41,829 p50=0.113ms
+  minihnsw   ef=  32 recall=0.6733 qps=   38,880 p50=0.134ms
+  minihnsw   ef=  48 recall=0.7273 qps=   29,059 p50=0.156ms
+  minihnsw   ef=  64 recall=0.7600 qps=   26,244 p50=0.229ms
+  minihnsw   ef=  96 recall=0.7992 qps=   18,628 p50=0.283ms
+  minihnsw   ef= 128 recall=0.8244 qps=   15,706 p50=0.350ms
+  minihnsw   ef= 192 recall=0.8535 qps=   10,844 p50=0.525ms
+  minihnsw   ef= 256 recall=0.8730 qps=    9,033 p50=0.715ms
+  minihnsw   ef= 384 recall=0.8970 qps=    6,271 p50=0.874ms
+  minihnsw   ef= 512 recall=0.9114 qps=    4,462 p50=1.260ms
+wrote results/glove1m_int8_rot.json
