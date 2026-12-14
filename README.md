@@ -23,7 +23,7 @@ time on one thread (median). Full sweeps in `results/`.
 
 | SIFT1M | build | ef | recall@10 | QPS | latency p50 |
 |---|---|---|---|---|---|
-| **minihnsw** (parallel build) | 130 s | 64 | 0.963 | 23,857 | 0.20 ms |
+| **minihnsw** (parallel build) | 107-130 s | 64 | 0.963 | 23,857 | 0.20 ms |
 | minihnsw (serial build) | 426 s (1 thread) | 64 | 0.962 | 26,104 | 0.20 ms |
 | hnswlib 0.8.0 | 140 s | 64 | 0.963 | 20,367 | 0.23 ms |
 | faiss 1.16.1 HNSWFlat | 129 s | 64 | 0.968 | 17,393 | 0.27 ms |
