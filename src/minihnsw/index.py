@@ -46,6 +46,7 @@ class HNSWIndex:
     level_mult: override mL = 1/ln(M); 0 disables the hierarchy (flat NSW).
     quantize: ``"int8"`` stores vectors as int8 codes, x ~ scale * code, with one global
         scale fixed by the first ``add_items`` call (4x less memory; see README).
+    rotate: with int8, apply a random orthogonal rotation before quantising (default).
     """
 
     def __init__(
@@ -60,6 +61,7 @@ class HNSWIndex:
         seed: int = 0,
         level_mult: float | None = None,
         quantize: str | None = None,
+        rotate: bool = True,
     ):
         if metric not in _METRICS:
             raise ValueError(f"metric must be one of {sorted(_METRICS)}, got {metric!r}")
@@ -75,7 +77,7 @@ class HNSWIndex:
         # coordinate 8.8 -> 5.3, half the recall loss).
         self.rotation = (
             np.linalg.qr(np.random.default_rng(seed + 1).standard_normal((dim, dim)))[0].astype(np.float32)
-            if quantize
+            if quantize and rotate
             else None
         )
         self.dim = int(dim)
@@ -183,7 +185,8 @@ class HNSWIndex:
         if labels.shape != (m,):
             raise ValueError("labels must have one entry per vector")
         if self.quantize:
-            X = X @ self.rotation
+            if self.rotation is not None:
+                X = X @ self.rotation
             if self.n == 0:
                 self.scale = float(np.abs(X).max() / 127.0) or 1.0
             X = np.clip(np.rint(X / self.scale), -127, 127).astype(np.int8)
@@ -264,7 +267,7 @@ class HNSWIndex:
         Missing results (k > allowed points) come back as label -1, distance inf.
         """
         Q = self._prep(Q)
-        Qr = Q @ self.rotation if self.quantize else Q
+        Qr = Q @ self.rotation if self.rotation is not None else Q
         Qk = Qr / np.float32(self.scale) if self.quantize else Q  # query into code space
         ef = self.ef if ef is None else int(ef)
         k = int(k)
@@ -432,8 +435,8 @@ class HNSWIndex:
             setattr(idx, name, np.ascontiguousarray(z[name]))
         idx.n = meta["n"]
         idx.scale = meta.get("scale", 1.0)
-        if "rotation" in z.files and z["rotation"].size:
-            idx.rotation = z["rotation"].copy()
+        if "rotation" in z.files:
+            idx.rotation = z["rotation"].copy() if z["rotation"].size else None
         if "deleted" in z.files and z["deleted"].size:
             idx.deleted = z["deleted"].copy()
         idx._rng.bit_generator.state = json.loads(str(z["rng"]))

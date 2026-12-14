@@ -291,11 +291,11 @@ def test_mark_deleted(tmp_path, data):
     assert not np.isin(g.knn_query(Q, 10)[0], gone).any()
 
 
-@pytest.mark.parametrize("metric", ["l2", "cosine"])
-def test_int8_quantization(tmp_path, data, metric):
+@pytest.mark.parametrize("metric,rotate", [("l2", True), ("cosine", True), ("cosine", False)])
+def test_int8_quantization(tmp_path, data, metric, rotate):
     X, Q = data
     gt, gd = exact(X, Q, 10, metric)
-    h = HNSWIndex(X.shape[1], metric, M=12, ef_construction=100, quantize="int8")
+    h = HNSWIndex(X.shape[1], metric, M=12, ef_construction=100, quantize="int8", rotate=rotate)
     h.add_items(X)
     assert h.X.dtype == np.int8 and h.stats()["vector_bytes"] == X.size
     ids, d = h.knn_query(Q, 10, ef=100)
