@@ -2,18 +2,19 @@
 
 [![CI](https://github.com/onur-ortac/hnsw-from-scratch/actions/workflows/ci.yml/badge.svg)](https://github.com/onur-ortac/hnsw-from-scratch/actions/workflows/ci.yml)
 
-An implementation of **Hierarchical Navigable Small World** graphs (Malkov & Yashunin,
-TPAMI 2018), the approximate nearest-neighbour index inside most vector databases,
-in about 1,000 lines of Python + Numba (plus a 200-line readable reference). No C++,
-no wrappers around an existing library.
-
-**Headline (SIFT1M, 1,000,000 × 128-d, 4-vCPU cloud VM):** 96.3% recall@10 at
-**~24,000 queries/s**, **65× faster than exact search with faiss' BLAS brute force**
-(367 QPS) and 250× faster than NumPy brute force (96 QPS). The index builds in about
-two minutes on 4 threads, or in 128 MB instead of 512 MB with int8 storage. On the same machine with the same parameters, hnswlib and faiss HNSW
-(both C++) land on the same recall/speed curve.
+**The vector search index inside most vector databases (HNSW), written from scratch in about 1,000
+lines of Python + Numba, on the same recall/speed curve as the C++ libraries hnswlib and faiss.**
 
 ![SIFT1M recall vs QPS](docs/recall_qps_sift1m.png)
+
+- **Speed:** 96.3% recall@10 at **~24,000 queries/s** on 1M vectors (SIFT1M, 4-vCPU cloud VM),
+  **65× faster** than faiss' exact search. On the harder GloVe data the gain is 8× at 95% recall.
+- **Memory:** int8 storage cuts the vectors from 512 MB to 128 MB, and re-ranking keeps recall at 96.2%.
+- **Readable:** follows [Malkov & Yashunin](https://arxiv.org/abs/1603.09320); a
+  [200-line pure Python version](src/minihnsw/reference.py) builds the identical graph, edge for
+  edge, and a test enforces it.
+
+[How it works](#how-it-works-short) · [Ablations](#which-parts-matter-ablations) · [Use in a real RAG system](#does-it-help-a-real-rag-system-greenwashing-radar-51-real-reports) · [What failed](#what-failed-and-what-i-learned-from-it) · [Reproduce](#reproduce)
 
 ### Results
 
