@@ -1,6 +1,6 @@
 """Does dense HNSW retrieval help Greenwashing Radar find the right page?
 
-Ground truth: the Radar evaluation set (54 real sustainability reports, hand-labelled
+Ground truth: the Radar evaluation set (54 real sustainability reports, labelled
 KPIs with the 1-based PDF page each value is printed on). For every (report, KPI
 metric) pair we ask each retriever for the top-k chunks of that report and score a hit
 if any returned chunk lies on a page where the gold value is printed.

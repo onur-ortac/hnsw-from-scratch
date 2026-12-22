@@ -28,7 +28,7 @@ time on one thread (median). Full sweeps in `results/`.
 | hnswlib 0.8.0 | 140 s | 64 | 0.963 | 20,367 | 0.23 ms |
 | faiss 1.16.1 HNSWFlat | 129 s | 64 | 0.968 | 17,393 | 0.27 ms |
 | faiss IndexFlatL2 (exact) | - | - | 0.999* | 367 | - |
-| NumPy brute force (exact) | - | - | 0.999* | 96 | 30 ms |
+| NumPy brute force (exact) | - | - | 0.999* | 96 | 13-240 ms† |
 
 | GloVe-100, 1M | build | ef | recall@10 | QPS |
 |---|---|---|---|---|
@@ -40,6 +40,9 @@ time on one thread (median). Full sweeps in `results/`.
 \* Exact search in float32 disagrees with the dataset's published ground truth on
 0.07% of neighbours (ties and rounding at the 10th place). For GloVe the ground
 truth of the 1M subset is computed with NumPy.
+
+† The NumPy single-query latency varied a lot between runs on this shared VM: 240 ms in the
+run that gave 96 QPS, 13-14 ms in three later runs. Treat it as an order of magnitude.
 
 GloVe needs a denser graph to pass 95%. With M=48, efConstruction=400:
 
@@ -65,7 +68,7 @@ I wanted to understand the data structure under the retrieval step of my own RAG
 project, [Greenwashing Radar](https://github.com/onur-ortac/greenwashing-radar), well
 enough to write it, test it against an exact answer, and measure it honestly. The
 package ends with the piece that project needs: a dense store with per-document
-filtering (`minihnsw.rag`), evaluated on 51 of Radar's real, hand-labelled sustainability reports below.
+filtering (`minihnsw.rag`), evaluated on 51 of Radar's real sustainability reports below.
 
 ## What is in here
 
@@ -189,7 +192,8 @@ candidates by exact distance using full-precision vectors that can stay on disk
 Greenwashing Radar extracts emissions, energy, water and waste KPIs from corporate
 sustainability reports (Turkish and English PDFs, up to 340 pages). Before an LLM sees
 anything, a retriever must pick the few passages that hold the numbers. Radar's
-evaluation set has every KPI hand-labelled with the PDF page it is printed on, so
+evaluation set has every KPI labelled with the PDF page it is printed on (transcribed by an
+AI assistant and machine-checked against the page, not yet human-verified), so
 retrieval can be scored exactly: for each (report, KPI type) pair, does a top-k
 chunk come from a page where the gold value is printed?
 
@@ -267,8 +271,8 @@ What this says, honestly:
    `test_duplicate_vectors`), but heavy duplication thins the graph.
 7. **"Brute force" is not one number.** My first NumPy baseline did 96 queries/s on
    SIFT1M because `argpartition` over 1M distances per query dominates, while faiss'
-   flat index does 367/s. A speedup claim against the weak baseline would be 270×;
-   against the strong one it is 71×. The README leads with the honest one.
+   flat index does 367/s. A speedup claim against the weak baseline is 250×;
+   against the strong one it is 65×. The README leads with the honest one.
 8. **Single-query latency pays Python overhead.** At small `ef` the Python wrapper
    (argument checks, dispatch into Numba) is a visible share of a 50-µs query. Batch
    queries amortise it; a C++ library does not have it.
@@ -278,7 +282,7 @@ What this says, honestly:
 
 ```bash
 pip install -e ".[dev,bench]"
-pytest -q                                            # 30 tests, ~1-2 min (most of it Numba compiling)
+pytest -q                                            # 31 tests, ~1-2 min (most of it Numba compiling)
 curl -O http://ann-benchmarks.com/sift-128-euclidean.hdf5
 python bench/run_ann.py --data sift-128-euclidean.hdf5 --out results/sift1m.json
 python bench/ablation.py --synthetic --out results/ablation_clustered.json
@@ -287,6 +291,12 @@ python bench/plots.py results/sift1m.json --outdir docs
 
 All numbers in this README come from `results/*.json`, produced by those scripts on a
 4-vCPU / 16 GB cloud VM (Python 3.13, Numba 0.68, hnswlib 0.8.0, faiss-cpu 1.16.1).
+
+## How this was built
+
+I built this project with Claude (Claude Code) as a coding assistant. It wrote most of the
+code, tests, benchmarks and documentation under my direction. The early commit messages do not mark
+this individually, so I state it here.
 
 ## References
 
