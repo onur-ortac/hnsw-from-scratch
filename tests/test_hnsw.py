@@ -1,3 +1,4 @@
+import json
 from collections import deque
 
 import numba
@@ -297,10 +298,10 @@ def test_int8_quantization(tmp_path, data, metric, rotate):
     gt, gd = exact(X, Q, 10, metric)
     h = HNSWIndex(X.shape[1], metric, M=12, ef_construction=100, quantize="int8", rotate=rotate)
     h.add_items(X)
-    assert h.X.dtype == np.int8 and h.stats()["vector_bytes"] == X.size
+    assert h.X.dtype == np.int8 and h.stats()["vector_bytes"] == X.size + 4 * len(X)
     ids, d = h.knn_query(Q, 10, ef=100)
     # This test set has many near-ties (tight clusters + small noise), the worst case for
-    # a 1/127 global step; real-data numbers are in the README.
+    # 8-bit codes; real-data numbers are in the README.
     assert recall_at_k(ids, gt) > 0.85
     np.testing.assert_allclose(d[:, 0], gd[:, 0], rtol=0.2, atol=0.1)  # distances in real units
     h.save(tmp_path / "q.npz")
@@ -313,3 +314,45 @@ def test_int8_quantization(tmp_path, data, metric, rotate):
     # the exact-subset fallback dequantises too
     ids2, _ = h.knn_query(Q, 5, filter=np.arange(30))
     assert set(ids2.ravel()) <= set(range(30))
+
+
+def test_int8_scale_is_per_vector(data):
+    """One vector with a huge norm must not cost the others their resolution (with a
+    single global scale it did: every other code collapsed towards 0)."""
+    X, Q = data
+    X = np.vstack([X, 1000 * X[:1]])
+    h = HNSWIndex(X.shape[1], "l2", M=12, ef_construction=100, quantize="int8")
+    h.add_items(X[-1:], labels=[len(X) - 1])
+    h.add_items(X[:-1], labels=np.arange(len(X) - 1))
+    assert (np.abs(h.X.astype(int)).max(axis=1) == 127).all()  # every row uses the full range
+    decoded = h.X * h.scales[:, None]  # and keeps its length (X in insertion order)
+    np.testing.assert_allclose(
+        np.linalg.norm(decoded, axis=1), np.linalg.norm(X[h.labels], axis=1), rtol=1e-4
+    )
+    gt, _ = exact(X, Q, 10, "l2")
+    assert recall_at_k(h.knn_query(Q, 10, ef=100)[0], gt) > 0.85
+
+
+def test_int8_zero_vector():
+    X = np.vstack([np.zeros(8), np.eye(8)]).astype(np.float32)
+    h = HNSWIndex(8, "l2", M=4, quantize="int8")
+    h.add_items(X)
+    ids, d = h.knn_query(np.zeros(8), 1)
+    assert ids[0, 0] == 0 and d[0, 0] == 0
+
+
+def test_int8_loads_files_with_one_global_scale(tmp_path, data):
+    """Indexes saved before per-vector scales have "scale" in meta and no "scales" array."""
+    X, Q = data
+    h = HNSWIndex(X.shape[1], "l2", M=12, quantize="int8")
+    h.add_items(X)
+    h.scales[:] = 0.25
+    want = h.knn_query(Q, 10)
+    h.save(tmp_path / "new.npz")
+    z = dict(np.load(tmp_path / "new.npz"))
+    del z["scales"]
+    z["meta"] = json.dumps(json.loads(str(z["meta"])) | {"scale": 0.25})
+    np.savez(tmp_path / "old.npz", **z)
+    got = HNSWIndex.load(tmp_path / "old.npz").knn_query(Q, 10)
+    np.testing.assert_array_equal(got[0], want[0])
+    np.testing.assert_allclose(got[1], want[1])

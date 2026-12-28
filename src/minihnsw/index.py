@@ -30,6 +30,23 @@ def _normalise(X: np.ndarray) -> np.ndarray:
     return (X / n).astype(np.float32)
 
 
+def _encode_int8(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """int8 codes and one scale per row, so that x ~ scale * code.
+
+    Each row is stretched until its own largest coordinate is 127, so every vector uses
+    the whole int8 range. The stored scale is |x| / |code| rather than the step size: the
+    decoded vector then has exactly the length of x, and rounding only changes its
+    direction. Length errors matter for ranking because they shift all of a vector's
+    inner products the same way.
+    """
+    step = np.abs(X).max(axis=1, keepdims=True) / np.float32(127.0)
+    step[step == 0] = 1.0
+    codes = np.rint(X / step)
+    norm = np.linalg.norm(codes, axis=1)
+    norm[norm == 0] = 1.0
+    return codes.astype(np.int8), (np.linalg.norm(X, axis=1) / norm).astype(np.float32)
+
+
 class HNSWIndex:
     """Hierarchical Navigable Small World index.
 
@@ -44,8 +61,8 @@ class HNSWIndex:
     keep_pruned: back-fill with pruned candidates when the heuristic keeps fewer than M.
     seed: seeds the level draw, so builds are reproducible.
     level_mult: override mL = 1/ln(M); 0 disables the hierarchy (flat NSW).
-    quantize: ``"int8"`` stores vectors as int8 codes, x ~ scale * code, with one global
-        scale fixed by the first ``add_items`` call (4x less memory; see README).
+    quantize: ``"int8"`` stores vectors as int8 codes, x ~ scale * code, with one
+        float32 scale per vector (almost 4x less memory; see README).
     rotate: with int8, apply a random orthogonal rotation before quantising (default).
     """
 
@@ -70,11 +87,9 @@ class HNSWIndex:
         if quantize not in (None, "int8"):
             raise ValueError("quantize must be None or 'int8'")
         self.quantize = quantize
-        self.scale = 1.0
         # Random orthogonal rotation applied before int8 quantisation. It preserves L2 and
         # inner products exactly but spreads each vector's energy evenly over the
-        # coordinates, so one global scale wastes less resolution (GloVe: max/std per
-        # coordinate 8.8 -> 5.3, half the recall loss).
+        # coordinates, so no single large coordinate sets the step size for the others.
         self.rotation = (
             np.linalg.qr(np.random.default_rng(seed + 1).standard_normal((dim, dim)))[0].astype(np.float32)
             if quantize and rotate
@@ -95,6 +110,7 @@ class HNSWIndex:
 
         self.n = 0
         self.X = np.empty((0, self.dim), np.int8 if quantize else np.float32)
+        self.scales = np.empty(0, np.float32)  # one per vector with int8, else empty
         self.labels = np.empty(0, np.int64)
         self.levels = np.empty(0, np.int32)
         self.links0 = np.empty((0, self.M0), np.int32)
@@ -187,9 +203,8 @@ class HNSWIndex:
         if self.quantize:
             if self.rotation is not None:
                 X = X @ self.rotation
-            if self.n == 0:
-                self.scale = float(np.abs(X).max() / 127.0) or 1.0
-            X = np.clip(np.rint(X / self.scale), -127, 127).astype(np.int8)
+            X, scales = _encode_int8(X)
+            self.scales = np.concatenate([self.scales, scales])
         start = self.n
         end = start + m
         self._grow(m)
@@ -208,7 +223,7 @@ class HNSWIndex:
 
         def serial(s, e):
             K.build_range(
-                s, e, self.X, self.levels, self._G, self.state, self.M, self.M0,
+                s, e, self.X, self.scales, self.levels, self._G, self.state, self.M, self.M0,
                 self.ef_construction, metric, self.heuristic, self.keep_pruned, scr,
             )  # fmt: skip
 
@@ -230,15 +245,15 @@ class HNSWIndex:
                 if rest.size:
                     entry, maxl = int(self.state[0]), int(self.state[1])
                     if intra_batch:
-                        ii, idd = K.batch_knn(rest, self.X, metric, self.M)
+                        ii, idd = K.batch_knn(rest, self.X, self.scales, metric, self.M)
                     else:
                         ii, idd = np.full((rest.size, 0), -1, np.int64), np.empty((rest.size, 0), np.float32)
                     K.batch_connect(
-                        rest, self.X, self.levels, *self._G, entry, maxl, self.M,
+                        rest, self.X, self.scales, self.levels, *self._G, entry, maxl, self.M,
                         self.ef_construction, metric, self.heuristic, self.keep_pruned, pvis, ptags, cap, ii, idd,
                     )  # fmt: skip
                     K.batch_backlink(
-                        rest, self.X, self.levels, *self._G, maxl, self.M, self.M0,
+                        rest, self.X, self.scales, self.levels, *self._G, maxl, self.M, self.M0,
                         metric, self.heuristic, self.keep_pruned,
                     )  # fmt: skip
             i = e
@@ -268,7 +283,6 @@ class HNSWIndex:
         """
         Q = self._prep(Q)
         Qr = Q @ self.rotation if self.rotation is not None else Q
-        Qk = Qr / np.float32(self.scale) if self.quantize else Q  # query into code space
         ef = self.ef if ef is None else int(ef)
         k = int(k)
         ks = k if rerank is None else max(k, min(rerank_k or 4 * k, max(ef, k)))
@@ -299,13 +313,10 @@ class HNSWIndex:
             self._qscratch = v
         visited, tags = v
         ids, d, nd = K.knn_batch(
-            self.X, self.n, Qk, ks, ef, _METRICS[self.metric], self._G,
+            self.X, self.scales, self.n, Qr, ks, ef, _METRICS[self.metric], self._G,
             int(self.state[0]), int(self.state[1]), visited, tags, max(self.n, 1), allowed,
         )  # fmt: skip
         self.last_query_distance_evals = nd
-        if self.quantize:  # back from code-space distances to real ones
-            s2 = np.float32(self.scale**2)
-            d = d * s2 if self.metric == "l2" else 1.0 - s2 * (1.0 - d)
         if rerank is not None:
             ids, d = self._rerank(Q, ids, rerank, k)
         return self._to_labels(ids), d
@@ -359,7 +370,7 @@ class HNSWIndex:
         ids = np.full((Q.shape[0], k), -1, np.int64)
         d = np.full((Q.shape[0], k), np.inf, np.float32)
         if sub.size:
-            Xs = self.X[sub].astype(np.float32) * np.float32(self.scale) if self.quantize else self.X[sub]
+            Xs = self.X[sub].astype(np.float32) * self.scales[sub, None] if self.quantize else self.X[sub]
             dd = pairwise_distances(Q, Xs, self.metric)
             kk = min(k, sub.size)
             top = np.argsort(dd, axis=1)[:, :kk]
@@ -392,7 +403,7 @@ class HNSWIndex:
                 + self.cntU.nbytes
                 + self.upper_off.nbytes
             ),
-            "vector_bytes": int(self.X.nbytes),
+            "vector_bytes": int(self.X.nbytes + self.scales.nbytes),
         }
 
     def neighbors(self, label_or_id: int, level: int = 0, by_label: bool = False) -> np.ndarray:
@@ -413,10 +424,10 @@ class HNSWIndex:
             "dim": self.dim, "metric": self.metric, "M": self.M,
             "ef_construction": self.ef_construction, "ef": self.ef,
             "heuristic": self.heuristic, "keep_pruned": self.keep_pruned, "seed": self.seed, "n": self.n,
-            "level_mult": self.mL, "quantize": self.quantize, "scale": self.scale,
+            "level_mult": self.mL, "quantize": self.quantize,
         }  # fmt: skip
         np.savez(
-            path, meta=json.dumps(meta), X=self.X[: self.n], labels=self.labels[: self.n],
+            path, meta=json.dumps(meta), X=self.X[: self.n], scales=self.scales, labels=self.labels[: self.n],
             levels=self.levels, links0=self.links0, cnt0=self.cnt0, upper_off=self.upper_off,
             linksU=self.linksU, cntU=self.cntU, state=self.state, rng=json.dumps(self._rng.bit_generator.state),
             deleted=self.deleted if self.deleted is not None else np.zeros(0, bool),
@@ -434,7 +445,9 @@ class HNSWIndex:
         for name in ("X", "labels", "levels", "links0", "cnt0", "upper_off", "linksU", "cntU", "state"):
             setattr(idx, name, np.ascontiguousarray(z[name]))
         idx.n = meta["n"]
-        idx.scale = meta.get("scale", 1.0)
+        if idx.quantize:  # files from before per-vector scales hold one global scale
+            old = np.full(idx.n, meta.get("scale", 1.0), np.float32)
+            idx.scales = z["scales"].copy() if "scales" in z.files else old
         if "rotation" in z.files:
             idx.rotation = z["rotation"].copy() if z["rotation"].size else None
         if "deleted" in z.files and z["deleted"].size:
