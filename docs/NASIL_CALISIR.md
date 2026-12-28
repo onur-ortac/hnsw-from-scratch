@@ -53,12 +53,17 @@ kısmını **recall@10** ile ölçüyoruz: gerçek 10 komşunun kaçını bulduk
   Filtreli aramayla aynı mekanizma. Radar'da düzeltilmiş bir raporu yeniden indekslemek =
   eski parçaları sil + yenilerini ekle.
 * **int8 kuantizasyon**: Her koordinat 8 bitlik bir tamsayıya çevrilir, x ≈ ölçek × kod.
-  Bellek 4 kat azalır (SIFT1M'de 512 MB → 128 MB). Bedeli: birbirine bir kuantizasyon
+  Bellek yaklaşık 4 kat azalır (SIFT1M'de 512 MB → 132 MB). Bedeli: birbirine bir kuantizasyon
   adımından yakın komşular ayırt edilemez, recall bir tavana takılır.
+* **Vektör başına ölçek (`_encode_int8`)**: Eskiden tüm veri için tek ölçek vardı; bütün verideki
+  en büyük koordinat herkesin adım boyunu belirliyordu. Şimdi her vektör kendi en büyük
+  koordinatı 127 olacak şekilde gerilir ve kendi ölçeğini (4 bayt) saklar. Ölçek |x| / |kod|
+  seçilir: çözülen vektörün uzunluğu aslıyla aynı kalır, yuvarlama sadece yönü değiştirir.
+  GloVe'da ef=512'de recall 0,911 → 0,922 (float: 0,929), SIFT'te 0,973 → 0,984.
 * **Döndürme (rotation)**: Kuantizasyondan önce vektörler rastgele bir ortogonal matrisle
   çarpılır. Ortogonal dönüşüm mesafeleri ve iç çarpımları değiştirmez, ama vektörün
-  "enerjisini" koordinatlara eşit dağıtır; böylece tek bir global ölçek daha az çözünürlük
-  harcar.
+  "enerjisini" koordinatlara eşit dağıtır. Tek global ölçekle etkisi büyüktü; vektör
+  başına ölçekle katkısı küçük.
 * **Yeniden sıralama (rerank)**: Graf araması int8 kodlarla yapılır, en iyi 40 aday tam
   hassasiyetli vektörlerle (diskte durabilir, `np.memmap`) yeniden sıralanır. Recall tavanı
   tamamen kalkar.

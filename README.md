@@ -9,7 +9,7 @@ lines of Python + Numba, on the same recall/speed curve as the C++ libraries hns
 
 - **Speed:** 96.3% recall@10 at **~24,000 queries/s** on 1M vectors (SIFT1M, 4-vCPU cloud VM),
   **65× faster** than faiss' exact search. On the harder GloVe data the gain is 8× at 95% recall.
-- **Memory:** int8 storage cuts the vectors from 512 MB to 128 MB, and re-ranking keeps recall at 96.2%.
+- **Memory:** int8 storage cuts the vectors from 512 MB to 132 MB, and re-ranking keeps recall at 96.2%.
 - **Readable:** follows [Malkov & Yashunin](https://arxiv.org/abs/1603.09320); a
   [200-line pure Python version](src/minihnsw/reference.py) builds the identical graph, edge for
   edge, and a test enforces it.
@@ -162,7 +162,7 @@ query** (hardware-independent: no timing noise). Exact search on 200k points cos
 ## Memory: int8 quantisation and re-ranking
 
 `HNSWIndex(..., quantize="int8")` stores each coordinate as an 8-bit code with one
-global scale (x ≈ scale × code), the graph search runs on the codes, and
+float32 scale per vector (x ≈ scale × code), the graph search runs on the codes, and
 `knn_query(..., rerank=X_float, rerank_k=40)` optionally re-sorts the best 40
 candidates by exact distance using full-precision vectors that can stay on disk
 (`np.memmap`). SIFT1M, M=16, efC=200:
@@ -170,20 +170,54 @@ candidates by exact distance using full-precision vectors that can stay on disk
 | vectors in RAM | build | recall@10, ef=64 | best recall (ef=512) | QPS, ef=64 |
 |---|---|---|---|---|
 | float32, 512 MB | 107-130 s | 0.963 | 0.999 | 23,900-25,100 |
-| int8, **128 MB** | 91-95 s | 0.942 | 0.972 | 30,300 |
-| int8 + re-rank 40 from float | 91 s | 0.962 | 0.999 | 17,100 |
+| int8, one global scale (old), 128 MB | 91-98 s | 0.943 | 0.973 | 25,400-30,300 |
+| int8, one scale per vector (now), **132 MB** | 105 s | 0.952 | 0.984 | 19,500† |
+| int8 (old scale) + re-rank 40 from float | 91 s | 0.962 | 0.999 | 17,100 |
 
-* Quantisation noise puts a ceiling on recall (0.972 no matter how large `ef` gets):
+† From a slower run of the VM. Side by side on 100k SIFT vectors the old and new versions have the
+same speed (medians 44,200-45,600 and 45,400-45,700 QPS at ef=64).
+
+GloVe-100, 1M, M=16, efC=200:
+
+| vectors in RAM | recall@10, ef=64 | recall@10, ef=512 | loss against float at ef=512 |
+|---|---|---|---|
+| float32, 400 MB | 0.767 | 0.929 | - |
+| int8, one global scale, no rotation | 0.750 | 0.899 | 0.030 |
+| int8, one global scale + rotation (old) | 0.760 | 0.911 | 0.017 |
+| int8, one scale per vector + rotation (now), **104 MB** | 0.764 | 0.922 | **0.007** |
+| the same + re-rank 40 from float | 0.767 | 0.929 | 0.000 |
+
+* Quantisation noise puts a ceiling on recall no matter how large `ef` gets:
   neighbours closer together than one quantisation step become indistinguishable.
-  Re-ranking 40 candidates removes the ceiling completely.
-* int8 is also faster to build and search: a quarter of the bytes cross the memory
-  bus per distance. The re-rank step is a Python loop over queries and gives that back.
+  Re-ranking 40 candidates removes the ceiling.
+* The int8 distance reads a quarter of the bytes. The re-rank step is a Python loop over
+  queries and costs speed.
+* **One scale per vector.** With a global scale, the single largest coordinate in the whole
+  data set decides the step size for everybody, and most vectors use only part of the
+  -127..127 range. Now every vector is stretched to fill the range and remembers its own
+  scale: 4 extra bytes per vector and one extra multiplication per distance. The stored scale is
+  \|x\| / \|code\|, so the decoded vector has exactly the original length and
+  rounding only changes its direction.
 * **Rotation.** Before quantising, vectors are multiplied by a random orthogonal
   matrix (`rotate=True`, default). It changes no distance, but spreads each vector's
-  energy evenly over coordinates, so a single global scale wastes less resolution.
-  On GloVe (where a few coordinates carry outliers) it lifts the int8 ceiling from
-  0.899 to 0.911 (float: 0.929); on SIFT it changes nothing (0.972 → 0.973).
-  Per-dimension scales are the next step.
+  energy evenly over coordinates. It mattered a lot with the global scale; with
+  per-vector scales it adds little (last table).
+
+I had expected per-*dimension* scales to be the fix. Comparing the schemes without a graph (exact scan,
+GloVe 1M, 1,000 queries, `bench/int8_schemes.py`) showed otherwise:
+
+| int8 scheme, exact-scan recall@10 | no rotation | with rotation |
+|---|---|---|
+| one global scale | 0.956 | 0.972 (old default) |
+| one global scale, clipped at 4 std | 0.974 | 0.981 |
+| one scale per dimension | 0.975 | 0.975 |
+| one scale per vector | 0.986 | 0.987 |
+| one scale per vector, length kept | 0.988 | **0.989** (now) |
+| the same, data mean removed first | - | 0.988 |
+
+After rotation all dimensions already look alike, so a scale per dimension has little left to
+correct. What still differs is how large each vector's own biggest coordinate is.
+
 * Timing noise is real on a shared cloud VM: the same int8 build measured 145 s in
   one run and 95 s in another, and float builds ranged 107-130 s. Ranges above are
   from repeated runs (raw logs in `results/logs/`); recall numbers are deterministic.
@@ -283,11 +317,12 @@ What this says, honestly:
 
 ```bash
 pip install -e ".[dev,bench]"
-pytest -q                                            # 31 tests, ~1-2 min (most of it Numba compiling)
+pytest -q                                            # 34 tests, ~1-2 min (most of it Numba compiling)
 curl -O http://ann-benchmarks.com/sift-128-euclidean.hdf5
 python bench/run_ann.py --data sift-128-euclidean.hdf5 --out results/sift1m.json
 python bench/ablation.py --synthetic --out results/ablation_clustered.json
 python bench/plots.py results/sift1m.json --outdir docs
+python bench/int8_schemes.py --data glove-100-angular.hdf5 --out results/glove_int8_schemes.json
 ```
 
 All numbers in this README come from `results/*.json`, produced by those scripts on a

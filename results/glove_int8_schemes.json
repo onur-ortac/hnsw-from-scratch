@@ -1,0 +1,17 @@
+{
+ "n": 1000000,
+ "nq": 1000,
+ "recall_at_10_exact_scan": {
+  "one global scale": 0.9563,
+  "one global scale, clipped at 4 std": 0.9739000000000001,
+  "one scale per dimension": 0.9753000000000001,
+  "one scale per vector": 0.9856999999999999,
+  "one scale per vector, length kept": 0.9878,
+  "rotation, one global scale": 0.9721,
+  "rotation, one global scale, clipped at 4 std": 0.9804999999999999,
+  "rotation, one scale per dimension": 0.9752000000000001,
+  "rotation, one scale per vector": 0.9873,
+  "rotation, one scale per vector, length kept": 0.9894000000000001,
+  "rotation, one scale per vector, length kept, mean removed": 0.9883
+ }
+}

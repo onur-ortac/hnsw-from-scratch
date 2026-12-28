@@ -1,0 +1,16 @@
+data (1000000, 100) queries (10000, 100) metric cosine
+brute numpy: 162 qps batch, 11.72 ms/query single
+minihnsw build 126.3s  {'n': 1000000, 'dim': 100, 'metric': 'cosine', 'M': 16, 'ef_construction': 200, 'max_level': 5, 'nodes_per_level': [1000000, 62675, 4005, 270, 15, 1], 'mean_degree_l0': 23.309053, 'graph_bytes': 144553688, 'vector_bytes': 104000000}
+  minihnsw   ef=  10 recall=0.4794 qps=   26,628 p50=0.109ms
+  minihnsw   ef=  16 recall=0.5659 qps=   23,756 p50=0.159ms
+  minihnsw   ef=  24 recall=0.6326 qps=   17,508 p50=0.150ms
+  minihnsw   ef=  32 recall=0.6778 qps=   19,552 p50=0.180ms
+  minihnsw   ef=  48 recall=0.7322 qps=   16,243 p50=0.242ms
+  minihnsw   ef=  64 recall=0.7674 qps=   15,856 p50=0.271ms
+  minihnsw   ef=  96 recall=0.8097 qps=   11,982 p50=0.384ms
+  minihnsw   ef= 128 recall=0.8364 qps=    8,271 p50=0.427ms
+  minihnsw   ef= 192 recall=0.8678 qps=    8,196 p50=0.573ms
+  minihnsw   ef= 256 recall=0.8879 qps=    6,905 p50=0.711ms
+  minihnsw   ef= 384 recall=0.9132 qps=    4,128 p50=0.984ms
+  minihnsw   ef= 512 recall=0.9293 qps=    3,621 p50=1.242ms
+wrote /home/user/scratch/out/glove_int8_new_rr.json
