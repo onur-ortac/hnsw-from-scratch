@@ -193,6 +193,7 @@ def fig_real(real, dim, out):
     ax.set_xlabel("estimated intrinsic dimension", color=TEXT)
     ax.set_ylabel(f"flat cost / HNSW cost at {REAL_TARGET:.0%} recall", color=TEXT)
     ax.set_xlim(1.6, 90)
+    ax.set_ylim(bottom=0.7)
     ax.legend(frameon=False, fontsize=8.5, labelcolor=TEXT)
     finish(fig, out)
 
