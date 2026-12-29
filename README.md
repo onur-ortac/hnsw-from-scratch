@@ -317,7 +317,7 @@ What this says, honestly:
 
 ```bash
 pip install -e ".[dev,bench]"
-pytest -q                                            # 34 tests, ~1-2 min (most of it Numba compiling)
+pytest -q                                            # 38 tests, ~1-2 min (most of it Numba compiling)
 curl -O http://ann-benchmarks.com/sift-128-euclidean.hdf5
 python bench/run_ann.py --data sift-128-euclidean.hdf5 --out results/sift1m.json
 python bench/ablation.py --synthetic --out results/ablation_clustered.json
