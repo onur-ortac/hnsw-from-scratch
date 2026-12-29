@@ -154,6 +154,8 @@ query** (hardware-independent: no timing noise). Exact search on 200k points cos
   0.958 recall). The hierarchy barely matters here: flat NSW is within ~5% of HNSW.
   This matches later research ("hubs" in high-dimensional data already act as
   highways), and it was the most surprising result of the project for me.
+  I followed it up in a separate study, [When do HNSW's layers help?](docs/when_layers_help.md):
+  they pay off when the data has few intrinsic dimensions; four of the five real datasets gained 1.3× or less.
 * At 0.967 recall HNSW computes 899 distances per query instead of 200,000: **222×
   fewer**. M=32 buys recall at a fixed `ef` but costs more per query; efC=50 builds
   2.2× faster with a visibly worse graph.
